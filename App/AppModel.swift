@@ -24,6 +24,8 @@ final class AppModel {
     private(set) var children: [ChildDTO] = []
     private(set) var summary: [SubjectSummary] = []
     private(set) var weekDays: [DiaryDayDTO] = []
+    private(set) var isLoadingWeek = false
+    private(set) var isLoadingGrades = false
 
     private(set) var classUUID: String?
     private(set) var weeks: [WeekActivityDTO] = []
@@ -39,6 +41,10 @@ final class AppModel {
     private let now: @Sendable () -> Date
     private var client: ESchoolAPIClient?
     private var timeActivities: [TimeActivityDTO] = []
+    private var isRefreshing = false
+    private var gradesTask: Task<Void, Never>?
+    private var gradesGeneration = UUID()
+    private var weekLoadToken = UUID()
 
     private let baseURL = URL(string: "https://diary.e-schools.by/api/v1")!
 
@@ -152,6 +158,7 @@ final class AppModel {
         if isLoggedOut { return }
 
         phase = .ready
+        scheduleGradesLoad()
     }
 
     func login(_ newSession: AuthSession) {
@@ -177,24 +184,43 @@ final class AppModel {
     // MARK: - Data loading
 
     func loadWeek(weekUUID: String) async {
+        guard weekUUID != currentWeekUUID || weekDays.isEmpty else { return }
+
         currentWeekUUID = weekUUID
-        if let week = weeks.first(where: { $0.uuid == weekUUID }) {
+        weekDays = []
+        let token = beginWeekLoad()
+        defer { finishWeekLoad(token) }
+
+        if classUUID == nil, let week = weeks.first(where: { $0.uuid == weekUUID }) {
             await loadClass(
                 for: week,
                 cacheKey: cacheKey("classes-\(weekUUID)", includeClass: false)
             )
-            if isLoggedOut { return }
+            guard weekLoadToken == token, !isLoggedOut else { return }
         }
+
         let days = await fetchDays(weekUUID: weekUUID)
-        if isLoggedOut { return }
-        guard weekUUID == currentWeekUUID else { return }
+        guard weekLoadToken == token, weekUUID == currentWeekUUID, !isLoggedOut else { return }
         weekDays = days ?? []
     }
 
     func loadGrades() async {
-        guard let client, let school = schoolId, let classId = classUUID, let student = studentId else {
+        guard !isLoadingGrades else { return }
+        guard let client, let school = schoolId, let student = studentId else {
             return
         }
+
+        isLoadingGrades = true
+        defer { isLoadingGrades = false }
+
+        if timeActivities.isEmpty, let activities = await fetch(key: "time-\(school)", network: {
+            try await client.timeActivities()
+        }) {
+            timeActivities = activities
+        }
+        if isLoggedOut { return }
+
+        guard let classId = classUUID else { return }
 
         if let loadedSubjects = await fetch(key: cacheKey("subjects"), network: {
             try await client.subjects(school: school, class: classId, student: student)
@@ -278,11 +304,15 @@ final class AppModel {
         await loadStudentScopedData(keepWeekDaysOnFailure: false)
         if isLoggedOut { return }
         phase = .ready
+        scheduleGradesLoad()
     }
 
     func refresh() async {
-        guard phase == .ready, let client else { return }
+        guard phase == .ready, let client, !isRefreshing else { return }
         guard schoolId != nil, studentId != nil else { return }
+
+        isRefreshing = true
+        defer { isRefreshing = false }
 
         do {
             try await client.refreshIfNeeded()
@@ -296,6 +326,8 @@ final class AppModel {
         if isLoggedOut { return }
 
         await loadStudentScopedData(keepWeekDaysOnFailure: true)
+        if isLoggedOut { return }
+        scheduleGradesLoad()
     }
 
     // MARK: - Bootstrap helpers
@@ -304,12 +336,6 @@ final class AppModel {
         guard let client, let school = schoolId, let student = studentId else { return }
 
         let today = Self.apiDateFormatter.string(from: now())
-        if let activities = await fetch(key: "time-\(school)", network: {
-            try await client.timeActivities()
-        }) {
-            timeActivities = activities
-        }
-        if isLoggedOut { return }
 
         if let loadedWeeks = await fetch(key: cacheKey("weeks"), network: {
             try await client.weekActivities()
@@ -321,18 +347,23 @@ final class AppModel {
         let pickedWeek = pickCurrentWeek()
         currentWeekUUID = (pickedWeek?.uuid.isEmpty == false) ? pickedWeek?.uuid : nil
 
-        let range = classRequestRange(for: pickedWeek)
-        let classesKey = cacheKey("classes-\(currentWeekUUID ?? today)", includeClass: false)
-        if let classes = await fetch(key: classesKey, network: {
-            try await client.classes(school: school, student: student, from: range.from, to: range.to)
-        }), let resolved = resolveClassUUID(classes, for: today) {
-            classUUID = resolved
+        let token = beginWeekLoad()
+        defer { finishWeekLoad(token) }
+
+        if classUUID == nil {
+            let range = classRequestRange(for: pickedWeek)
+            let classesKey = cacheKey("classes-\(currentWeekUUID ?? today)", includeClass: false)
+            if let classes = await fetch(key: classesKey, network: {
+                try await client.classes(school: school, student: student, from: range.from, to: range.to)
+            }), let resolved = resolveClassUUID(classes, for: today) {
+                classUUID = resolved
+            }
+            guard weekLoadToken == token, !isLoggedOut else { return }
         }
-        if isLoggedOut { return }
 
         if let weekUUID = currentWeekUUID {
             let days = await fetchDays(weekUUID: weekUUID)
-            if isLoggedOut { return }
+            guard weekLoadToken == token, !isLoggedOut else { return }
             if currentWeekUUID == weekUUID {
                 if let days {
                     weekDays = days
@@ -341,9 +372,30 @@ final class AppModel {
                 }
             }
         }
+    }
 
-        await loadGrades()
-        if isLoggedOut { return }
+    private func beginWeekLoad() -> UUID {
+        let token = UUID()
+        weekLoadToken = token
+        isLoadingWeek = true
+        return token
+    }
+
+    private func finishWeekLoad(_ token: UUID) {
+        guard weekLoadToken == token else { return }
+        isLoadingWeek = false
+    }
+
+    private func scheduleGradesLoad() {
+        guard gradesTask == nil else { return }
+        let generation = UUID()
+        gradesGeneration = generation
+        gradesTask = Task {
+            await loadGrades()
+            if gradesGeneration == generation {
+                gradesTask = nil
+            }
+        }
     }
 
     private func loadClass(for week: WeekActivityDTO, cacheKey: String) async {
@@ -380,7 +432,10 @@ final class AppModel {
     private func makeClient() -> ESchoolAPIClient {
         ESchoolAPIClient(
             baseURL: baseURL,
-            transport: URLSessionTransport(),
+            transport: TimeoutTransport(
+                base: URLSessionTransport(),
+                timeout: .seconds(10)
+            ),
             tokenStore: tokenStore
         )
     }
@@ -411,11 +466,15 @@ final class AppModel {
     }
 
     private func resolveClassUUID(_ response: ClassesResponseDTO, for date: String) -> String? {
+        var candidates: [String] = []
         if let byDate = response.classesByDate {
-            if let match = byDate[date]?.first { return match.uuid }
-            if let first = byDate.values.first(where: { !$0.isEmpty })?.first { return first.uuid }
+            if let match = byDate[date]?.first { candidates.append(match.uuid) }
+            if let first = byDate.values.first(where: { !$0.isEmpty })?.first {
+                candidates.append(first.uuid)
+            }
         }
-        return response.classes?.first?.uuid
+        if let first = response.classes?.first { candidates.append(first.uuid) }
+        return candidates.first { !$0.isEmpty }
     }
 
     private func pickCurrentWeek() -> WeekActivityDTO? {
@@ -684,5 +743,12 @@ final class AppModel {
         client = nil
         cacheUpdatedAt = nil
         isShowingCachedData = false
+        isLoadingWeek = false
+        isLoadingGrades = false
+        isRefreshing = false
+        gradesTask?.cancel()
+        gradesTask = nil
+        gradesGeneration = UUID()
+        weekLoadToken = UUID()
     }
 }

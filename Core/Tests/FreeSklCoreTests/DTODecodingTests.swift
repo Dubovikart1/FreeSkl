@@ -59,3 +59,43 @@ import Testing
     #expect(day.date == "1764892800000")
     #expect(day.slots[0].subjectTitle == "Химия")
 }
+
+@Test func decodesClassesByDateUUIDStrings() throws {
+    let json = Data(#"""
+    {
+      "classes": [{"uuid": "class-1", "name": "7А"}],
+      "classes_by_date": {"2025-12-01": ["class-1"]}
+    }
+    """#.utf8)
+
+    let response = try makeDecoder().decode(ClassesResponseDTO.self, from: json)
+
+    #expect(response.classes?.first?.uuid == "class-1")
+    #expect(response.classesByDate?["2025-12-01"]?.first?.uuid == "class-1")
+}
+
+@Test func decodesNumericClassUUIDs() throws {
+    let json = Data(#"""
+    {
+      "classes": [{"uuid": 123, "name": "7А"}],
+      "classes_by_date": {"2025-12-01": [123]}
+    }
+    """#.utf8)
+
+    let response = try makeDecoder().decode(ClassesResponseDTO.self, from: json)
+
+    #expect(response.classes?.first?.uuid == "123")
+    #expect(response.classesByDate?["2025-12-01"]?.first?.uuid == "123")
+}
+
+@Test func classesResponseIsCacheCompatible() throws {
+    let json = Data(#"""
+    {"classes_by_date": {"2025-12-01": [{"uuid": "class-1"}]}}
+    """#.utf8)
+    let original = try makeDecoder().decode(ClassesResponseDTO.self, from: json)
+
+    let encoded = try JSONEncoder().encode(original)
+    let restored = try makeDecoder().decode(ClassesResponseDTO.self, from: encoded)
+
+    #expect(restored.classesByDate?["2025-12-01"]?.first?.uuid == "class-1")
+}

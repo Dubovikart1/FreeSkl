@@ -19,7 +19,14 @@ struct GradesView: View {
 
     var body: some View {
         Group {
-            if rows.isEmpty {
+            if rows.isEmpty && model.isLoadingGrades {
+                VStack(spacing: 12) {
+                    ProgressView()
+                    Text("Загрузка оценок…")
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if rows.isEmpty {
                 ContentUnavailableView(
                     "Нет оценок",
                     systemImage: "chart.bar",

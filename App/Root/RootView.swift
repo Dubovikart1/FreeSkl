@@ -60,7 +60,6 @@ struct RootView: View {
 
 private enum Tab: Hashable {
     case diary
-    case schedule
     case grades
     case settings
 }
@@ -76,12 +75,6 @@ private struct MainTabView: View {
             }
             .tabItem { Label("Дневник", systemImage: "book") }
             .tag(Tab.diary)
-
-            NavigationStack {
-                ScheduleView(model: model)
-            }
-            .tabItem { Label("Расписание", systemImage: "calendar") }
-            .tag(Tab.schedule)
 
             NavigationStack {
                 GradesView(model: model)

@@ -120,9 +120,22 @@ public struct ClassDTO: Codable, Sendable {
     public let name: String?
 
     public init(from decoder: Decoder) throws {
+        if let container = try? decoder.singleValueContainer() {
+            if let value = try? container.decode(String.self) {
+                uuid = value
+                name = nil
+                return
+            }
+            if let value = try? container.decode(Int64.self) {
+                uuid = String(value)
+                name = nil
+                return
+            }
+        }
+
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        uuid = try container.decodeIfPresent(String.self, forKey: .uuid) ?? ""
-        name = try container.decodeIfPresent(String.self, forKey: .name)
+        uuid = decodeFlexibleString(from: container, forKey: .uuid) ?? ""
+        name = try? container.decode(String.self, forKey: .name)
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -133,6 +146,35 @@ public struct ClassDTO: Codable, Sendable {
 public struct ClassesResponseDTO: Codable, Sendable {
     public let classes: [ClassDTO]?
     public let classesByDate: [String: [ClassDTO]]?
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        classes = try? container.decode([ClassDTO].self, forKey: .classes)
+        classesByDate = (try? container.decode(
+            [String: ClassListDTO].self,
+            forKey: .classesByDate
+        ))?.mapValues(\.values)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case classes, classesByDate
+    }
+}
+
+private struct ClassListDTO: Codable, Sendable {
+    let values: [ClassDTO]
+
+    init(from decoder: Decoder) throws {
+        if var container = try? decoder.unkeyedContainer() {
+            var decoded: [ClassDTO] = []
+            while !container.isAtEnd {
+                decoded.append(try container.decode(ClassDTO.self))
+            }
+            values = decoded
+        } else {
+            values = [try ClassDTO(from: decoder)]
+        }
+    }
 }
 
 func decodeFlexibleString<K: CodingKey>(
