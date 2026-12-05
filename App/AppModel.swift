@@ -111,6 +111,17 @@ final class AppModel {
         let client = makeClient()
         self.client = client
 
+        do {
+            try await client.refreshIfNeeded()
+        } catch {
+            if isUnauthorized(error) {
+                invalidateSession()
+                return
+            }
+            // Other refresh failures (e.g. transient badResponse) must not block
+            // bootstrap; proceed with the existing token.
+        }
+
         guard let me = await fetch(key: "me", network: { try await client.me() }) else {
             if isLoggedOut { return }
             phase = .failed("Нет связи и нет сохранённых данных.")
@@ -424,8 +435,18 @@ final class AppModel {
         var ids: [String] = []
 
         func append(key: String, finalsKeys: [String]) {
-            let marks = marksBySubject[key] ?? []
-            let average = GradeAnalytics.average(marks.map(\.value))
+            let allMarks = marksBySubject[key] ?? []
+
+            // R12b: derive the target from exactly the mark set that
+            // `subjectSummary` will display: the quarter-filtered set when a
+            // range is resolved, otherwise every collected mark.
+            let selectedMarks: [MarkValue]
+            if let range {
+                selectedMarks = PeriodGrouping.filter(allMarks, in: range)
+            } else {
+                selectedMarks = allMarks.map(\.value)
+            }
+            let average = GradeAnalytics.average(selectedMarks)
             let target = targetMark(for: average)
 
             var finalGrades: [Period: Int] = [:]
@@ -441,7 +462,7 @@ final class AppModel {
 
             summaries.append(
                 PeriodGrouping.subjectSummary(
-                    current: marks,
+                    current: allMarks,
                     range: range,
                     final: finalGrades,
                     target: target,
