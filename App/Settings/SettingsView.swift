@@ -44,6 +44,18 @@ struct SettingsView: View {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.0"
     }
 
+    private var childSelection: Binding<String> {
+        Binding(
+            get: { model.activeChild?.profileId ?? "" },
+            set: { newId in
+                guard let child = model.children.first(where: { ($0.profileId ?? "") == newId }) else {
+                    return
+                }
+                Task { await model.selectChild(child) }
+            }
+        )
+    }
+
     var body: some View {
         List {
             Section("Тема") {
@@ -71,6 +83,17 @@ struct SettingsView: View {
                                 Image(systemName: "checkmark")
                                     .foregroundStyle(.tint)
                             }
+                        }
+                    }
+                }
+            }
+
+            if model.children.count > 1 {
+                Section("Ребёнок") {
+                    Picker("Ребёнок", selection: childSelection) {
+                        ForEach(Array(model.children.enumerated()), id: \.offset) { _, child in
+                            Text(child.name ?? child.profileId ?? "Ребёнок")
+                                .tag(child.profileId ?? "")
                         }
                     }
                 }

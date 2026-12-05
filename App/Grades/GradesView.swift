@@ -37,6 +37,7 @@ struct GradesView: View {
                         GradeRow(title: title(for: row.key), summary: row.summary)
                     }
                 }
+                .refreshable { await model.refresh() }
             }
         }
         .navigationTitle("Оценки")

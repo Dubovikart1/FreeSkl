@@ -4,6 +4,7 @@ import FreeSklCore
 struct RootView: View {
     let model: AppModel
 
+    @Environment(\.scenePhase) private var scenePhase
     @AppStorage(ThemeSettings.themeKey) private var themeRaw = ThemeMode.default.rawValue
     @AppStorage(ThemeSettings.accentKey) private var accentId = ThemePresets.defaultAccentId
 
@@ -20,6 +21,10 @@ struct RootView: View {
             .animation(.default, value: model.phase)
             .preferredColorScheme(ThemeSettings.colorScheme(for: themeMode))
             .tint(FreeSklTheme.color(for: accentPreset))
+            .onChange(of: scenePhase) { _, newPhase in
+                guard newPhase == .active, model.phase == .ready else { return }
+                Task { await model.refresh() }
+            }
     }
 
     @ViewBuilder

@@ -77,6 +77,7 @@ struct ScheduleView: View {
                     }
                     .padding()
                 }
+                .refreshable { await model.refresh() }
             }
         }
         .navigationTitle("Расписание")

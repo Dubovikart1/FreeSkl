@@ -2,6 +2,10 @@ import Foundation
 import Observation
 import FreeSklCore
 
+enum ActiveChildStorage {
+    static let defaultsKey = "freeskl.activeChildProfileId"
+}
+
 @MainActor
 @Observable
 final class AppModel {
@@ -130,43 +134,12 @@ final class AppModel {
         }
         apply(me)
 
-        guard let school = schoolId, let student = studentId else {
+        guard schoolId != nil, studentId != nil else {
             phase = .failed("Не удалось определить ученика. Войдите снова.")
             return
         }
 
-        let today = Self.apiDateFormatter.string(from: now())
-        let classesKey = cacheKey("classes-latest", includeClass: false)
-        if let classes = await fetch(key: classesKey, network: {
-            try await client.classes(school: school, student: student, from: today, to: today)
-        }) {
-            classUUID = resolveClassUUID(classes, for: today)
-        }
-        if isLoggedOut { return }
-
-        if let activities = await fetch(key: "time-\(school)", network: {
-            try await client.timeActivities()
-        }) {
-            timeActivities = activities
-        }
-        if isLoggedOut { return }
-
-        if let loadedWeeks = await fetch(key: cacheKey("weeks"), network: {
-            try await client.weekActivities()
-        }) {
-            weeks = loadedWeeks
-        }
-        if isLoggedOut { return }
-
-        let pickedWeek = pickCurrentWeek()
-        currentWeekUUID = (pickedWeek?.uuid.isEmpty == false) ? pickedWeek?.uuid : nil
-
-        if let currentWeekUUID {
-            await loadWeek(weekUUID: currentWeekUUID)
-            if isLoggedOut { return }
-        }
-
-        await loadGrades()
+        await loadStudentScopedData(keepWeekDaysOnFailure: true)
         if isLoggedOut { return }
 
         phase = .ready
@@ -188,6 +161,7 @@ final class AppModel {
         try? tokenStore.clear()
         clearCache()
         clearData()
+        UserDefaults.standard.removeObject(forKey: ActiveChildStorage.defaultsKey)
         phase = .loggedOut
     }
 
@@ -263,7 +237,94 @@ final class AppModel {
         rebuildSummary(from: marksBySubject, finals: finals, range: range)
     }
 
+    func selectChild(_ child: ChildDTO) async {
+        guard let profileId = child.profileId, !profileId.isEmpty else { return }
+        guard activeChild?.profileId != profileId else { return }
+
+        activeChild = child
+        studentId = profileId
+        UserDefaults.standard.set(profileId, forKey: ActiveChildStorage.defaultsKey)
+
+        weekDays = []
+        summary = []
+        summarySubjectIds = []
+        subjectMarks = [:]
+        currentWeekUUID = nil
+        classUUID = nil
+        weeks = []
+        subjects = []
+        cacheUpdatedAt = nil
+        isShowingCachedData = false
+
+        await loadStudentScopedData(keepWeekDaysOnFailure: false)
+        if isLoggedOut { return }
+        phase = .ready
+    }
+
+    func refresh() async {
+        guard phase == .ready, let client else { return }
+        guard schoolId != nil, studentId != nil else { return }
+
+        do {
+            try await client.refreshIfNeeded()
+        } catch {
+            if isUnauthorized(error) {
+                invalidateSession()
+                return
+            }
+            // Transient refresh failures must not block a silent refresh.
+        }
+        if isLoggedOut { return }
+
+        await loadStudentScopedData(keepWeekDaysOnFailure: true)
+    }
+
     // MARK: - Bootstrap helpers
+
+    private func loadStudentScopedData(keepWeekDaysOnFailure: Bool) async {
+        guard let client, let school = schoolId, let student = studentId else { return }
+
+        let today = Self.apiDateFormatter.string(from: now())
+        let classesKey = cacheKey("classes-latest", includeClass: false)
+        if let classes = await fetch(key: classesKey, network: {
+            try await client.classes(school: school, student: student, from: today, to: today)
+        }) {
+            classUUID = resolveClassUUID(classes, for: today)
+        }
+        if isLoggedOut { return }
+
+        if let activities = await fetch(key: "time-\(school)", network: {
+            try await client.timeActivities()
+        }) {
+            timeActivities = activities
+        }
+        if isLoggedOut { return }
+
+        if let loadedWeeks = await fetch(key: cacheKey("weeks"), network: {
+            try await client.weekActivities()
+        }) {
+            weeks = loadedWeeks
+        }
+        if isLoggedOut { return }
+
+        let pickedWeek = pickCurrentWeek()
+        currentWeekUUID = (pickedWeek?.uuid.isEmpty == false) ? pickedWeek?.uuid : nil
+
+        if let weekUUID = currentWeekUUID {
+            let days = await fetchDays(weekUUID: weekUUID)
+            if isLoggedOut { return }
+            if currentWeekUUID == weekUUID {
+                if let days {
+                    weekDays = days
+                } else if !keepWeekDaysOnFailure {
+                    weekDays = []
+                }
+            }
+        }
+
+        await loadGrades()
+        if isLoggedOut { return }
+    }
 
     private func makeClient() -> ESchoolAPIClient {
         ESchoolAPIClient(
@@ -282,9 +343,13 @@ final class AppModel {
             studentId = person?.profileId
             activeChild = nil
         } else {
-            let child = ChildSelection.resolve(children: children, activeId: nil)
+            let activeId = UserDefaults.standard.string(forKey: ActiveChildStorage.defaultsKey)
+            let child = ChildSelection.resolve(children: children, activeId: activeId)
             activeChild = child
             studentId = child?.profileId ?? person?.profileId
+            if let profileId = child?.profileId, !profileId.isEmpty {
+                UserDefaults.standard.set(profileId, forKey: ActiveChildStorage.defaultsKey)
+            }
         }
     }
 
@@ -365,7 +430,8 @@ final class AppModel {
         do {
             let value = try await network()
             try? cache.save(value, key: key, at: now())
-            cacheUpdatedAt = now()
+            cacheUpdatedAt = nil
+            isShowingCachedData = false
             return value
         } catch {
             if isUnauthorized(error) {
@@ -373,11 +439,7 @@ final class AppModel {
                 return nil
             }
             if let cached = try? cache.load(T.self, key: key) {
-                if let existing = cacheUpdatedAt {
-                    cacheUpdatedAt = max(existing, cached.updatedAt)
-                } else {
-                    cacheUpdatedAt = cached.updatedAt
-                }
+                cacheUpdatedAt = cached.updatedAt
                 isShowingCachedData = true
                 return cached.value
             }

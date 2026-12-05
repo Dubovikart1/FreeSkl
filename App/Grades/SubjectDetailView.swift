@@ -81,7 +81,7 @@ struct SubjectDetailView: View {
             }
 
             Section("Итоговые оценки") {
-                if orderedQuarters.isEmpty && summary.yearGrade == nil {
+                if orderedQuarters.isEmpty && summary.examGrade == nil && summary.yearGrade == nil {
                     Text("Итоговые оценки недоступны.")
                         .foregroundStyle(.secondary)
                 } else {
@@ -90,6 +90,14 @@ struct SubjectDetailView: View {
                             Text(item.period.russianTitle)
                             Spacer()
                             Text("\(item.grade)")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    if let exam = summary.examGrade {
+                        HStack {
+                            Text(Period.exam.russianTitle)
+                            Spacer()
+                            Text("\(exam)")
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -140,7 +148,8 @@ private struct SubjectDetailPreview: View {
             neededToReach: 2
         ),
         quarterGrades: [.firstQuarter: 4, .secondQuarter: 5],
-        yearGrade: nil
+        yearGrade: nil,
+        examGrade: 5
     )
 
     var body: some View {
