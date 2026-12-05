@@ -85,6 +85,15 @@ final class AppModel {
         return formatter
     }()
 
+    private static let apiRequestDateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = .current
+        formatter.dateFormat = "dd.MM.yyyy"
+        return formatter
+    }()
+
     nonisolated init(
         tokenStore: TokenStore = KeychainTokenStore(),
         cache: FileCache = FileCache(
@@ -169,6 +178,13 @@ final class AppModel {
 
     func loadWeek(weekUUID: String) async {
         currentWeekUUID = weekUUID
+        if let week = weeks.first(where: { $0.uuid == weekUUID }) {
+            await loadClass(
+                for: week,
+                cacheKey: cacheKey("classes-\(weekUUID)", includeClass: false)
+            )
+            if isLoggedOut { return }
+        }
         let days = await fetchDays(weekUUID: weekUUID)
         if isLoggedOut { return }
         guard weekUUID == currentWeekUUID else { return }
@@ -288,14 +304,6 @@ final class AppModel {
         guard let client, let school = schoolId, let student = studentId else { return }
 
         let today = Self.apiDateFormatter.string(from: now())
-        let classesKey = cacheKey("classes-latest", includeClass: false)
-        if let classes = await fetch(key: classesKey, network: {
-            try await client.classes(school: school, student: student, from: today, to: today)
-        }) {
-            classUUID = resolveClassUUID(classes, for: today)
-        }
-        if isLoggedOut { return }
-
         if let activities = await fetch(key: "time-\(school)", network: {
             try await client.timeActivities()
         }) {
@@ -313,6 +321,15 @@ final class AppModel {
         let pickedWeek = pickCurrentWeek()
         currentWeekUUID = (pickedWeek?.uuid.isEmpty == false) ? pickedWeek?.uuid : nil
 
+        let range = classRequestRange(for: pickedWeek)
+        let classesKey = cacheKey("classes-\(currentWeekUUID ?? today)", includeClass: false)
+        if let classes = await fetch(key: classesKey, network: {
+            try await client.classes(school: school, student: student, from: range.from, to: range.to)
+        }), let resolved = resolveClassUUID(classes, for: today) {
+            classUUID = resolved
+        }
+        if isLoggedOut { return }
+
         if let weekUUID = currentWeekUUID {
             let days = await fetchDays(weekUUID: weekUUID)
             if isLoggedOut { return }
@@ -327,6 +344,37 @@ final class AppModel {
 
         await loadGrades()
         if isLoggedOut { return }
+    }
+
+    private func loadClass(for week: WeekActivityDTO, cacheKey: String) async {
+        guard let client, let school = schoolId, let student = studentId else { return }
+        let range = classRequestRange(for: week)
+        if let classes = await fetch(key: cacheKey, network: {
+            try await client.classes(school: school, student: student, from: range.from, to: range.to)
+        }), let resolved = resolveClassUUID(classes, for: Self.apiDateFormatter.string(from: now())) {
+            classUUID = resolved
+        }
+    }
+
+    private func classRequestRange(for week: WeekActivityDTO?) -> (from: String, to: String) {
+        if let week,
+           let start = parseDate(week.startTs),
+           let end = parseDate(week.endTs) {
+            return (
+                Self.apiRequestDateFormatter.string(from: start),
+                Self.apiRequestDateFormatter.string(from: end)
+            )
+        }
+
+        var calendar = Calendar(identifier: .iso8601)
+        calendar.timeZone = .current
+        let reference = now()
+        let start = calendar.dateInterval(of: .weekOfYear, for: reference)?.start ?? reference
+        let end = calendar.date(byAdding: .day, value: 6, to: start) ?? reference
+        return (
+            Self.apiRequestDateFormatter.string(from: start),
+            Self.apiRequestDateFormatter.string(from: end)
+        )
     }
 
     private func makeClient() -> ESchoolAPIClient {
@@ -585,6 +633,9 @@ final class AppModel {
         if let date = Self.dateTimeFractionalFormatter.date(from: trimmed) { return date }
         if let date = Self.dateTimeFormatter.date(from: trimmed) { return date }
         if let date = Self.apiDateFormatter.date(from: trimmed) { return date }
+        if let seconds = Double(trimmed), seconds > 1_000_000_000 {
+            return Date(timeIntervalSince1970: seconds > 10_000_000_000 ? seconds / 1000 : seconds)
+        }
         return nil
     }
 

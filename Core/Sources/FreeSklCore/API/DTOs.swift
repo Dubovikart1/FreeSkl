@@ -16,6 +16,28 @@ public struct LessonSlotDTO: Codable, Sendable {
     public let homework: String?
     public let topic: String?
     public let lessonMark: LessonMarkDTO?
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: DecodingKeys.self)
+        number = try? container.decode(Int.self, forKey: .number)
+        startTime = try? container.decode(String.self, forKey: .startTime)
+        subjectId = decodeFlexibleString(from: container, forKey: .subjectId)
+        subjectTitle = (try? container.decode(String.self, forKey: .subjectTitle))
+            ?? (try? container.decode(String.self, forKey: .sectionTitle))
+        teacherName = try? container.decode(String.self, forKey: .teacherName)
+        roomId = decodeFlexibleString(from: container, forKey: .roomId)
+        homework = try? container.decode(String.self, forKey: .homework)
+        topic = try? container.decode(String.self, forKey: .topic)
+        lessonMark = try? container.decode(LessonMarkDTO.self, forKey: .lessonMark)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case number, startTime, subjectId, subjectTitle, teacherName, roomId, homework, topic, lessonMark
+    }
+
+    private enum DecodingKeys: String, CodingKey {
+        case number, startTime, subjectId, subjectTitle, sectionTitle, teacherName, roomId, homework, topic, lessonMark
+    }
 }
 
 public struct DiaryDayDTO: Codable, Sendable {
@@ -25,9 +47,9 @@ public struct DiaryDayDTO: Codable, Sendable {
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        dayOfWeek = try container.decodeIfPresent(Int.self, forKey: .dayOfWeek)
-        date = try container.decodeIfPresent(String.self, forKey: .date)
-        slots = try container.decodeIfPresent([LessonSlotDTO].self, forKey: .slots) ?? []
+        dayOfWeek = try? container.decode(Int.self, forKey: .dayOfWeek)
+        date = decodeFlexibleString(from: container, forKey: .date)
+        slots = (try? container.decode([LessonSlotDTO].self, forKey: .slots)) ?? []
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -60,6 +82,18 @@ public struct TimeActivityDTO: Codable, Sendable {
     public let title: String?
     public let startDate: String?
     public let endDate: String?
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        type = try? container.decode(String.self, forKey: .type)
+        title = try? container.decode(String.self, forKey: .title)
+        startDate = decodeFlexibleString(from: container, forKey: .startDate)
+        endDate = decodeFlexibleString(from: container, forKey: .endDate)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case type, title, startDate, endDate
+    }
 }
 
 public struct WeekActivityDTO: Codable, Sendable {
@@ -72,8 +106,8 @@ public struct WeekActivityDTO: Codable, Sendable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         uuid = try container.decodeIfPresent(String.self, forKey: .uuid) ?? ""
         summary = try container.decodeIfPresent(String.self, forKey: .summary)
-        startTs = try container.decodeIfPresent(String.self, forKey: .startTs)
-        endTs = try container.decodeIfPresent(String.self, forKey: .endTs)
+        startTs = decodeFlexibleString(from: container, forKey: .startTs)
+        endTs = decodeFlexibleString(from: container, forKey: .endTs)
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -99,6 +133,22 @@ public struct ClassDTO: Codable, Sendable {
 public struct ClassesResponseDTO: Codable, Sendable {
     public let classes: [ClassDTO]?
     public let classesByDate: [String: [ClassDTO]]?
+}
+
+func decodeFlexibleString<K: CodingKey>(
+    from container: KeyedDecodingContainer<K>,
+    forKey key: K
+) -> String? {
+    if let value = try? container.decode(String.self, forKey: key) {
+        return value
+    }
+    if let value = try? container.decode(Int64.self, forKey: key) {
+        return String(value)
+    }
+    if let value = try? container.decode(Double.self, forKey: key) {
+        return String(value)
+    }
+    return nil
 }
 
 public func makeDecoder() -> JSONDecoder {

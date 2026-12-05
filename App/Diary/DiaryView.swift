@@ -22,7 +22,13 @@ enum ScreenDate {
         formatter.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
         if let date = formatter.date(from: trimmed) { return date }
         formatter.dateFormat = "yyyy-MM-dd"
-        return formatter.date(from: trimmed)
+        if let date = formatter.date(from: trimmed) { return date }
+        formatter.dateFormat = "dd.MM.yyyy"
+        if let date = formatter.date(from: trimmed) { return date }
+        if let seconds = Double(trimmed), seconds > 1_000_000_000 {
+            return Date(timeIntervalSince1970: seconds > 10_000_000_000 ? seconds / 1000 : seconds)
+        }
+        return nil
     }
 }
 

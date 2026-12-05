@@ -71,12 +71,18 @@
 
 Данные (все пути с префиксом `/api/v1`, заголовок `Authorization`):
 - `GET /education/diary/school_year`
-- `GET /education/diary/time_activities` — четверти/каникулы
-- `GET /education/diary/time_activities/week_activities` — недели
+- `GET /education/diary/time_activities` — четверти/каникулы; `start_date`/`end_date`
+  приходят Unix‑временем в миллисекундах.
+- `GET /education/diary/time_activities/week_activities` — недели; `start_ts`/`end_ts`
+  также Unix‑время в миллисекундах.
 - `POST /education/diary/schools/{school}/students/{student}/classes` `{from,to}` —
-  класс на дату; `classes_by_date`
+  границы запроса в `dd.MM.yyyy` (обычно начало/конец недели); ответ
+  `classes` и `classes_by_date` с ключами `yyyy-MM-dd`. Запрашивать нужно весь
+  диапазон недели, а не только сегодняшний день.
 - `GET /education/diary/schools/{school}/classes/{class}/students/{student}/lessons?week_activity_uuid=` —
-  уроки: оценки, ДЗ, тема, пропуски
+  массив дней (`day_of_week`, `date`, `slots`); `date` — Unix‑время в миллисекундах
+  (клиент также принимает ISO/строку). В слоте использовать `section_title`
+  (предмет), `topic`, `start_time`/`end_time`, `lesson_mark`, `message`.
 - `GET /education/diary/schools/{school}/classes/{class}/students/{student}/educational_subjects` — предметы
 - `GET /education/diary/schools/{school}/classes/{class}/students/{student}/final/whole` —
   четвертные/годовые, поведение, подписи (`marks[subject][PERIOD]`)

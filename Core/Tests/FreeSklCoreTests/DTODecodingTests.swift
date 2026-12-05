@@ -36,3 +36,26 @@ import Testing
     let decoded = try makeDecoder().decode(MarkKind.self, from: encoded)
     #expect(decoded == .unknown)
 }
+
+@Test func decodesNumericTimestampsAndSectionTitle() throws {
+    let weekJSON = Data(#"""
+    [{"uuid":"w1","summary":"2 - 8 декабря","start_ts":1764892800000,"end_ts":1765497599000}]
+    """#.utf8)
+    let week = try makeDecoder().decode([WeekActivityDTO].self, from: weekJSON)[0]
+    #expect(week.startTs == "1764892800000")
+    #expect(week.endTs == "1765497599000")
+
+    let activityJSON = Data(#"""
+    [{"type":"QUARTER","title":"II четверть","start_date":1764547200000,"end_date":1770326399000}]
+    """#.utf8)
+    let activity = try makeDecoder().decode([TimeActivityDTO].self, from: activityJSON)[0]
+    #expect(activity.startDate == "1764547200000")
+    #expect(activity.endDate == "1770326399000")
+
+    let dayJSON = Data(#"""
+    [{"day_of_week":1,"date":1764892800000,"slots":[{"number":1,"section_title":"Химия","topic":"Кислоты"}]}]
+    """#.utf8)
+    let day = try makeDecoder().decode([DiaryDayDTO].self, from: dayJSON)[0]
+    #expect(day.date == "1764892800000")
+    #expect(day.slots[0].subjectTitle == "Химия")
+}
