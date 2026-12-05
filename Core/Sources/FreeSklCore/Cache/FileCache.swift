@@ -44,15 +44,16 @@ public final class FileCache: Sendable {
     }
 
     /// Maps a key to a filename by percent-encoding every UTF-8 byte outside
-    /// `[A-Za-z0-9_-]` as `%XX`. This is deterministic, keeps distinct keys
-    /// distinct, and guarantees characters like `/`, `.` and `..` can never
-    /// escape the cache directory.
+    /// `[a-z0-9_-]` as `%XX`. Only lowercase letters are kept literal (uppercase
+    /// is encoded too) so filenames are case-uniform: keys `"ABC"` and `"abc"`
+    /// map to different files even on case-insensitive filesystems (iOS / APFS).
+    /// The mapping is deterministic and injective, and guarantees characters
+    /// like `/`, `.` and `..` can never escape the cache directory.
     private func fileURL(for key: String) -> URL {
         var name = ""
         for byte in key.utf8 {
             switch byte {
-            case UInt8(ascii: "A")...UInt8(ascii: "Z"),
-                 UInt8(ascii: "a")...UInt8(ascii: "z"),
+            case UInt8(ascii: "a")...UInt8(ascii: "z"),
                  UInt8(ascii: "0")...UInt8(ascii: "9"),
                  UInt8(ascii: "-"), UInt8(ascii: "_"):
                 name.append(Character(UnicodeScalar(byte)))

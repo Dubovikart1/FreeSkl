@@ -78,6 +78,28 @@ private func makeTemporaryDirectory() -> URL {
     #expect(try cache.load(Payload.self, key: "../escape/../../file")?.value == payload)
 }
 
+@Test func caseVariantKeysDoNotCollide() throws {
+    let directory = makeTemporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+
+    let cache = FileCache(directory: directory)
+    let upper = Payload(id: "upper", count: 1)
+    let lower = Payload(id: "lower", count: 2)
+    let at = Date(timeIntervalSince1970: 1_700_000_000)
+
+    try cache.save(upper, key: "ABC", at: at)
+    try cache.save(lower, key: "abc", at: at)
+
+    #expect(try cache.load(Payload.self, key: "ABC")?.value == upper)
+    #expect(try cache.load(Payload.self, key: "abc")?.value == lower)
+
+    let filenames = try FileManager.default.contentsOfDirectory(atPath: directory.path)
+    #expect(filenames.count == 2)
+    // Sanitization is case-uniform: the two names must differ beyond letter case,
+    // so a case-insensitive filesystem (iOS / APFS) cannot merge them.
+    #expect(Set(filenames.map { $0.lowercased() }).count == 2)
+}
+
 @Test func corruptDataThrows() throws {
     let directory = makeTemporaryDirectory()
     defer { try? FileManager.default.removeItem(at: directory) }
