@@ -279,6 +279,24 @@ final class AppModel {
         rebuildSummary(from: marksBySubject, finals: finals, range: range)
     }
 
+    func subjectTitle(for key: String) -> String {
+        if let title = subjects.first(where: { $0.id == key || $0.uuid == key })?.subjectTitle,
+           !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return title
+        }
+
+        for day in weekDays {
+            for slot in day.slots where slot.subjectId == key {
+                if let title = slot.subjectTitle,
+                   !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    return title
+                }
+            }
+        }
+
+        return key
+    }
+
     func selectChild(_ child: ChildDTO) async {
         guard let profileId = child.profileId, !profileId.isEmpty else { return }
         guard activeChild?.profileId != profileId else { return }

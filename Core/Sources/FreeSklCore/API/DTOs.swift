@@ -62,6 +62,31 @@ public struct SubjectDTO: Codable, Sendable {
     public let uuid: String?
     public let subjectTitle: String?
     public let teacher: String?
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = decodeFlexibleString(from: container, forKey: .id)
+        uuid = decodeFlexibleString(from: container, forKey: .uuid)
+        subjectTitle = decodeFlexibleString(from: container, forKey: .subjectTitle)
+            ?? decodeFlexibleString(from: container, forKey: .title)
+            ?? decodeFlexibleString(from: container, forKey: .name)
+            ?? decodeFlexibleString(from: container, forKey: .subject)
+            ?? decodeFlexibleString(from: container, forKey: .subjectName)
+            ?? decodeFlexibleString(from: container, forKey: .sectionTitle)
+        teacher = decodeFlexibleString(from: container, forKey: .teacher)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encodeIfPresent(id, forKey: .id)
+        try container.encodeIfPresent(uuid, forKey: .uuid)
+        try container.encodeIfPresent(subjectTitle, forKey: .subjectTitle)
+        try container.encodeIfPresent(teacher, forKey: .teacher)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, uuid, subjectTitle, title, name, subject, subjectName, sectionTitle, teacher
+    }
 }
 
 public struct FinalMarkDTO: Codable, Sendable {

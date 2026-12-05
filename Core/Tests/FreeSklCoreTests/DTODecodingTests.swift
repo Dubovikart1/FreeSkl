@@ -88,6 +88,28 @@ import Testing
     #expect(response.classesByDate?["2025-12-01"]?.first?.uuid == "123")
 }
 
+@Test func decodesSubjectTitlesFromAlternativeFields() throws {
+    let json = Data(#"""
+    [
+      {"uuid": "subject-1", "name": "Математика"},
+      {"uuid": 42, "title": "Физика"},
+      {"id": 7, "subject": "Химия"}
+    ]
+    """#.utf8)
+
+    let subjects = try makeDecoder().decode([SubjectDTO].self, from: json)
+
+    #expect(subjects[0].subjectTitle == "Математика")
+    #expect(subjects[1].subjectTitle == "Физика")
+    #expect(subjects[1].uuid == "42")
+    #expect(subjects[2].subjectTitle == "Химия")
+    #expect(subjects[2].id == "7")
+
+    let encoded = try JSONEncoder().encode(subjects[0])
+    let restored = try makeDecoder().decode(SubjectDTO.self, from: encoded)
+    #expect(restored.subjectTitle == "Математика")
+}
+
 @Test func classesResponseIsCacheCompatible() throws {
     let json = Data(#"""
     {"classes_by_date": {"2025-12-01": [{"uuid": "class-1"}]}}

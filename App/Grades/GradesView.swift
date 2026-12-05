@@ -51,9 +51,7 @@ struct GradesView: View {
     }
 
     private func title(for key: String) -> String {
-        model.subjects.first { subject in
-            subject.id == key || subject.uuid == key
-        }?.subjectTitle ?? key
+        model.subjectTitle(for: key)
     }
 }
 

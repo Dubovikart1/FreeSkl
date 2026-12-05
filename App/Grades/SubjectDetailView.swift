@@ -20,9 +20,7 @@ struct SubjectDetailView: View {
     let summary: SubjectSummary
 
     private var title: String {
-        model.subjects.first { subject in
-            subject.id == subjectKey || subject.uuid == subjectKey
-        }?.subjectTitle ?? subjectKey
+        model.subjectTitle(for: subjectKey)
     }
 
     private var marks: [DatedMark] {
