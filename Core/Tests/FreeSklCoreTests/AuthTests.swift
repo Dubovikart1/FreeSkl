@@ -65,6 +65,8 @@ private func loginJSON(_ auth: String = "A2", _ refresh: String = "R2") -> Data 
     let request = transport.requests[0]
     #expect(request.httpMethod == "POST")
     #expect(request.url?.path == "/api/v1/auth/login/parent")
+    #expect(request.value(forHTTPHeaderField: "User-Agent") == "FreeSkl/1.0")
+    #expect(request.value(forHTTPHeaderField: "Accept") == "application/json")
     let body = try #require(request.httpBody)
     let json = try #require(try JSONSerialization.jsonObject(with: body) as? [String: String])
     #expect(json["login"] == "user")
@@ -83,6 +85,8 @@ private func loginJSON(_ auth: String = "A2", _ refresh: String = "R2") -> Data 
     #expect(payload == Payload(value: 42))
     let request = try #require(transport.requests.first)
     #expect(request.value(forHTTPHeaderField: "Authorization") == "RAW_TOKEN")
+    #expect(request.value(forHTTPHeaderField: "User-Agent") == "FreeSkl/1.0")
+    #expect(request.value(forHTTPHeaderField: "Accept") == "application/json")
     #expect(request.url?.path == "/api/v1/education/diary/school_year")
 }
 
@@ -106,6 +110,7 @@ private func loginJSON(_ auth: String = "A2", _ refresh: String = "R2") -> Data 
     #expect(refreshRequest.httpMethod == "PUT")
     #expect(refreshRequest.url?.path == "/api/v1/auth/refresh")
     #expect(refreshRequest.value(forHTTPHeaderField: "Content-Type") == "text/plain")
+    #expect(refreshRequest.value(forHTTPHeaderField: "User-Agent") == "FreeSkl/1.0")
     #expect(refreshRequest.httpBody == Data("OLD_REFRESH".utf8))
 
     let retryRequest = transport.requests[2]

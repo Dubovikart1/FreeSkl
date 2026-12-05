@@ -4,6 +4,7 @@ import FoundationNetworking
 #endif
 
 public actor ESchoolAPIClient {
+    private static let userAgent = "FreeSkl/1.0"
     private let baseURL: URL
     private let transport: HTTPTransport
     private let tokenStore: TokenStore
@@ -31,6 +32,7 @@ public actor ESchoolAPIClient {
         var request = URLRequest(url: baseURL.appendingPathComponent("auth/login/parent"))
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        Self.setDefaultHeaders(on: &request)
         request.httpBody = try JSONEncoder().encode(["login": login, "password": password])
 
         let (data, response) = try await transport.send(request)
@@ -40,8 +42,8 @@ public actor ESchoolAPIClient {
 
         let dto = try makeDecoder().decode(LoginResponseDTO.self, from: data)
         let newSession = AuthSession(
-            authToken: dto.authToken,
-            refreshToken: dto.refreshToken,
+            authToken: dto.authToken.trimmingCharacters(in: .whitespacesAndNewlines),
+            refreshToken: dto.refreshToken.trimmingCharacters(in: .whitespacesAndNewlines),
             issuedAt: now()
         )
         try tokenStore.save(newSession)
@@ -74,7 +76,8 @@ public actor ESchoolAPIClient {
     ) async throws -> T {
         var request = try makeRequest(path: path, method: method, query: query, body: body)
         if let current = try loadedSession() {
-            request.setValue(current.authToken, forHTTPHeaderField: "Authorization")
+            let token = current.authToken.trimmingCharacters(in: .whitespacesAndNewlines)
+            request.setValue(token, forHTTPHeaderField: "Authorization")
         }
 
         let (data, response) = try await transport.send(request)
@@ -104,6 +107,7 @@ public actor ESchoolAPIClient {
         var request = URLRequest(url: baseURL.appendingPathComponent("auth/refresh"))
         request.httpMethod = "PUT"
         request.setValue("text/plain", forHTTPHeaderField: "Content-Type")
+        Self.setDefaultHeaders(on: &request)
         request.httpBody = Data(current.refreshToken.utf8)
 
         let (data, response) = try await transport.send(request)
@@ -116,8 +120,8 @@ public actor ESchoolAPIClient {
 
         let dto = try makeDecoder().decode(LoginResponseDTO.self, from: data)
         let newSession = AuthSession(
-            authToken: dto.authToken,
-            refreshToken: dto.refreshToken,
+            authToken: dto.authToken.trimmingCharacters(in: .whitespacesAndNewlines),
+            refreshToken: dto.refreshToken.trimmingCharacters(in: .whitespacesAndNewlines),
             issuedAt: now()
         )
         try tokenStore.save(newSession)
@@ -141,10 +145,16 @@ public actor ESchoolAPIClient {
 
         var request = URLRequest(url: url)
         request.httpMethod = method
+        Self.setDefaultHeaders(on: &request)
         if let body {
             request.httpBody = body
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
         return request
+    }
+
+    private static func setDefaultHeaders(on request: inout URLRequest) {
+        request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
     }
 }

@@ -50,6 +50,9 @@
 
 Аутентификация:
 - Токен передаётся в заголовке как есть: `Authorization: <token>` (без `Bearer`).
+- Все запросы к API должны явно отправлять `User-Agent: FreeSkl/1.0`: сервер
+  отвечает `502` на клиентские UA, содержащие `CFNetwork`, `curl` или `okhttp`
+  (в частности, на дефолтный UA `URLSession`). Браузерный UA тоже принимается.
 - Родитель: `POST /api/v1/auth/login/parent` `{login, password}` → `{auth_token, refresh_token}`.
 - Ученик/работник: OAuth2 Authorization Code + PKCE с обменом кода на стороне
   сервера и обязательной HttpOnly‑кукой `cvrf_id`. Напрямую из Swift
@@ -58,8 +61,13 @@
   → `{auth_token, refresh_token}`. Обновлять примерно раз в 55 минут.
 - Веб‑приложение хранит сессию в `localStorage["e-school-auth-diary"]`:
   `{ school, person, authToken, refreshToken, issuedAt, activeChild, children, ... }`.
-- `GET /api/v1/admin/auth/me` → `school_id`, `person` (роли STUDENT/PARENT,
-  `profile_id`, `students_for_parent`, `class_uuid`).
+  Поле `issuedAt` добавляется клиентом (`Date.now()`), а не приходит с сервера;
+  `person` — это ответ `/admin/auth/me`, обёрнутый в объект с `activeChild`/`children`.
+- `GET /api/v1/admin/auth/me` возвращает **плоский** профиль:
+  `school_id`, `profile_id`, `person_kind` (STUDENT/PARENT), `roles`,
+  `students_for_parent`, `full_name`, `class_uuid`; идентификаторы могут быть
+  числовыми. Для совместимости клиент также принимает legacy‑вложенный
+  `person` с `profile_id`/`role`/`students_for_parent`.
 
 Данные (все пути с префиксом `/api/v1`, заголовок `Authorization`):
 - `GET /education/diary/school_year`
@@ -132,7 +140,8 @@ SDK, проверка на iPhone 16. Минимальная версия iOS в
    через `evaluateJavaScript`, извлекает `authToken`, `refreshToken`, `issuedAt`,
    `person`, `activeChild`, `school`.
 4. Токены пишутся в Keychain; webview закрывается.
-5. Все дальнейшие запросы — нативные, с заголовком `Authorization: <authToken>`.
+5. Все дальнейшие запросы — нативные, с заголовками `Authorization: <authToken>`
+   и `User-Agent: FreeSkl/1.0`.
 6. На случай, если каким-то эндпоинтам всё же нужны куки сессии (например `cvrf_id`),
    слой авторизации **зеркалит cookie store из WKWebView в URLSession** и отправляет
    их вместе с токеном. Так работают оба варианта, и это не требует уточнения заранее.

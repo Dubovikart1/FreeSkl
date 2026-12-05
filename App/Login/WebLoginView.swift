@@ -94,7 +94,6 @@ struct WebLoginView: UIViewRepresentable {
             stopWatcher()
 
             let activeChildId = Self.activeChildProfileId(from: data)
-            UserDefaults.standard.removeObject(forKey: ActiveChildStorage.defaultsKey)
             if let activeChildId {
                 UserDefaults.standard.set(activeChildId, forKey: ActiveChildStorage.defaultsKey)
             }
@@ -125,9 +124,12 @@ struct WebLoginView: UIViewRepresentable {
                 let issuedAt: Double
             }
 
-            guard let stored = try? JSONDecoder().decode(StoredSession.self, from: data),
-                  !stored.authToken.isEmpty,
-                  !stored.refreshToken.isEmpty else {
+            guard let stored = try? JSONDecoder().decode(StoredSession.self, from: data) else {
+                return nil
+            }
+            let authToken = stored.authToken.trimmingCharacters(in: .whitespacesAndNewlines)
+            let refreshToken = stored.refreshToken.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !authToken.isEmpty, !refreshToken.isEmpty else {
                 return nil
             }
 
@@ -136,8 +138,8 @@ struct WebLoginView: UIViewRepresentable {
                 : stored.issuedAt / 1000
 
             return AuthSession(
-                authToken: stored.authToken,
-                refreshToken: stored.refreshToken,
+                authToken: authToken,
+                refreshToken: refreshToken,
                 issuedAt: Date(timeIntervalSince1970: seconds)
             )
         }
@@ -152,10 +154,23 @@ struct WebLoginView: UIViewRepresentable {
             if let string = activeChild as? String {
                 return normalizedId(string)
             }
-            if let dictionary = activeChild as? [String: Any] {
+            if let dictionary = root["activeChild"] as? [String: Any] {
                 for key in ["profile_id", "profileId", "id"] {
                     if let value = dictionary[key] {
                         if let id = normalizedId(value) { return id }
+                    }
+                }
+            }
+            if let person = root["person"] as? [String: Any],
+               let activeChild = person["activeChild"] {
+                if let string = activeChild as? String {
+                    return normalizedId(string)
+                }
+                if let dictionary = activeChild as? [String: Any] {
+                    for key in ["profile_id", "profileId", "id"] {
+                        if let value = dictionary[key] {
+                            if let id = normalizedId(value) { return id }
+                        }
                     }
                 }
             }

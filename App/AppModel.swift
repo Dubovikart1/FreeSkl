@@ -243,6 +243,9 @@ final class AppModel {
 
         activeChild = child
         studentId = profileId
+        if let childSchoolId = child.schoolId, !childSchoolId.isEmpty {
+            schoolId = childSchoolId
+        }
         UserDefaults.standard.set(profileId, forKey: ActiveChildStorage.defaultsKey)
 
         weekDays = []
@@ -335,18 +338,24 @@ final class AppModel {
     }
 
     private func apply(_ me: MeDTO) {
-        schoolId = me.schoolId
-        let person = me.person
-        children = person?.studentsForParent ?? []
+        let kind = me.effectivePersonKind?.uppercased()
+        let roles = me.effectiveRoles.map { $0.uppercased() }
+        let profileId = me.effectiveProfileId
 
-        if person?.role?.uppercased() == "STUDENT" {
-            studentId = person?.profileId
+        children = me.effectiveChildren
+
+        if kind == "STUDENT" || roles.contains("STUDENT") {
+            schoolId = me.schoolId
+            studentId = profileId
             activeChild = nil
+            classUUID = me.effectiveClassUuid
         } else {
             let activeId = UserDefaults.standard.string(forKey: ActiveChildStorage.defaultsKey)
             let child = ChildSelection.resolve(children: children, activeId: activeId)
             activeChild = child
-            studentId = child?.profileId ?? person?.profileId
+            schoolId = child?.schoolId ?? me.schoolId
+            studentId = child?.profileId ?? profileId
+            classUUID = child?.classUuid ?? me.effectiveClassUuid
             if let profileId = child?.profileId, !profileId.isEmpty {
                 UserDefaults.standard.set(profileId, forKey: ActiveChildStorage.defaultsKey)
             }
