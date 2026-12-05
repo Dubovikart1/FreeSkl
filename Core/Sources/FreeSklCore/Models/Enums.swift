@@ -16,11 +16,11 @@ public enum MarkKind: String, Sendable, Decodable {
     }
 }
 
-public enum Period: String, Codable, Sendable {
+public enum Period: String, Codable, Sendable, CaseIterable {
     case firstQuarter = "FIRST_QUARTER"
-    case secondQuarter
-    case thirdQuarter
-    case fourthQuarter
+    case secondQuarter = "SECOND_QUARTER"
+    case thirdQuarter = "THIRD_QUARTER"
+    case fourthQuarter = "FOURTH_QUARTER"
     case exam = "EXAM"
     case year = "YEAR"
 }
