@@ -4,9 +4,22 @@ import FreeSklCore
 struct RootView: View {
     let model: AppModel
 
+    @AppStorage(ThemeSettings.themeKey) private var themeRaw = ThemeMode.default.rawValue
+    @AppStorage(ThemeSettings.accentKey) private var accentId = ThemePresets.defaultAccentId
+
+    private var themeMode: ThemeMode {
+        ThemeSettings.mode(from: themeRaw)
+    }
+
+    private var accentPreset: AccentPreset {
+        ThemeSettings.accent(from: accentId)
+    }
+
     var body: some View {
         content
             .animation(.default, value: model.phase)
+            .preferredColorScheme(ThemeSettings.colorScheme(for: themeMode))
+            .tint(FreeSklTheme.color(for: accentPreset))
     }
 
     @ViewBuilder
@@ -53,94 +66,34 @@ private struct MainTabView: View {
 
     var body: some View {
         TabView(selection: $selection) {
-            PlaceholderScreen(
-                title: "Дневник",
-                systemImage: "book",
-                detail: diaryDetail
-            )
+            NavigationStack {
+                DiaryView(model: model)
+            }
             .tabItem { Label("Дневник", systemImage: "book") }
             .tag(Tab.diary)
 
-            PlaceholderScreen(
-                title: "Расписание",
-                systemImage: "calendar",
-                detail: "Расписание появится позже."
-            )
+            NavigationStack {
+                ScheduleView(model: model)
+            }
             .tabItem { Label("Расписание", systemImage: "calendar") }
             .tag(Tab.schedule)
 
-            PlaceholderScreen(
-                title: "Оценки",
-                systemImage: "chart.bar",
-                detail: gradesDetail
-            )
+            NavigationStack {
+                GradesView(model: model)
+            }
             .tabItem { Label("Оценки", systemImage: "chart.bar") }
             .tag(Tab.grades)
 
-            SettingsPlaceholder(model: model)
-                .tabItem { Label("Настройки", systemImage: "gearshape") }
-                .tag(Tab.settings)
+            NavigationStack {
+                SettingsView(model: model)
+            }
+            .tabItem { Label("Настройки", systemImage: "gearshape") }
+            .tag(Tab.settings)
         }
         .safeAreaInset(edge: .top, spacing: 0) {
             if model.isShowingCachedData {
                 CachedDataBanner(updatedAt: model.cacheUpdatedAt)
             }
-        }
-    }
-
-    private var diaryDetail: String {
-        model.weekDays.isEmpty
-            ? "Данные дневника появятся позже."
-            : "Загружено дней: \(model.weekDays.count)."
-    }
-
-    private var gradesDetail: String {
-        model.summary.isEmpty
-            ? "Аналитика по предметам появится позже."
-            : "Предметов в аналитике: \(model.summary.count)."
-    }
-}
-
-private struct PlaceholderScreen: View {
-    let title: String
-    let systemImage: String
-    let detail: String
-
-    var body: some View {
-        NavigationStack {
-            VStack(spacing: 16) {
-                Image(systemName: systemImage)
-                    .font(.system(size: 48))
-                    .foregroundStyle(.tint)
-                Text(title)
-                    .font(.title2.bold())
-                Text(detail)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-            }
-            .padding()
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .navigationTitle(title)
-        }
-    }
-}
-
-private struct SettingsPlaceholder: View {
-    let model: AppModel
-
-    var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    Button("Выйти", role: .destructive) {
-                        model.logout()
-                    }
-                } footer: {
-                    Text("Экран настроек появится позже.")
-                }
-            }
-            .navigationTitle("Настройки")
         }
     }
 }

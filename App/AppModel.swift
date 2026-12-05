@@ -26,6 +26,7 @@ final class AppModel {
     private(set) var subjects: [SubjectDTO] = []
     private(set) var currentWeekUUID: String?
     private(set) var summarySubjectIds: [String] = []
+    private(set) var subjectMarks: [String: [DatedMark]] = [:]
     private(set) var cacheUpdatedAt: Date?
     private(set) var isShowingCachedData = false
 
@@ -257,6 +258,7 @@ final class AppModel {
             collect(marksBySubject: &marksBySubject, from: weekDays, fallbackDate: now())
         }
 
+        subjectMarks = marksBySubject
         rebuildSummary(from: marksBySubject, finals: finals, range: range)
     }
 
@@ -549,6 +551,7 @@ final class AppModel {
         children = []
         summary = []
         summarySubjectIds = []
+        subjectMarks = [:]
         weekDays = []
         classUUID = nil
         weeks = []
