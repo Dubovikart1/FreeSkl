@@ -13,7 +13,7 @@ public struct Cached<T: Codable & Sendable>: Codable, Sendable {
 public final class FileCache: Sendable {
     public let directory: URL
 
-    private let fileManager = FileManager.default
+    private var fileManager: FileManager { .default }
 
     public init(directory: URL) {
         self.directory = directory
