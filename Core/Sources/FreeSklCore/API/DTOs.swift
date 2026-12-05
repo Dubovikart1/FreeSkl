@@ -1,12 +1,12 @@
 import Foundation
 
-public struct LessonMarkDTO: Decodable, Sendable {
+public struct LessonMarkDTO: Codable, Sendable {
     public let mark: String?
     public let kind: MarkKind?
     public let comment: String?
 }
 
-public struct LessonSlotDTO: Decodable, Sendable {
+public struct LessonSlotDTO: Codable, Sendable {
     public let number: Int?
     public let startTime: String?
     public let subjectId: String?
@@ -18,7 +18,7 @@ public struct LessonSlotDTO: Decodable, Sendable {
     public let lessonMark: LessonMarkDTO?
 }
 
-public struct DiaryDayDTO: Decodable, Sendable {
+public struct DiaryDayDTO: Codable, Sendable {
     public let dayOfWeek: Int?
     public let date: String?
     public let slots: [LessonSlotDTO]
@@ -35,34 +35,34 @@ public struct DiaryDayDTO: Decodable, Sendable {
     }
 }
 
-public struct SubjectDTO: Decodable, Sendable {
+public struct SubjectDTO: Codable, Sendable {
     public let id: String?
     public let uuid: String?
     public let subjectTitle: String?
     public let teacher: String?
 }
 
-public struct FinalMarkDTO: Decodable, Sendable {
+public struct FinalMarkDTO: Codable, Sendable {
     public let mark: String?
     public let kind: MarkKind?
 }
 
-public struct FinalMarksDTO: Decodable, Sendable {
+public struct FinalMarksDTO: Codable, Sendable {
     public let marks: [String: [String: FinalMarkDTO]]?
 }
 
-public struct SchoolYearDTO: Decodable, Sendable {
+public struct SchoolYearDTO: Codable, Sendable {
     public let year: String?
 }
 
-public struct TimeActivityDTO: Decodable, Sendable {
+public struct TimeActivityDTO: Codable, Sendable {
     public let type: String?
     public let title: String?
     public let startDate: String?
     public let endDate: String?
 }
 
-public struct WeekActivityDTO: Decodable, Sendable {
+public struct WeekActivityDTO: Codable, Sendable {
     public let uuid: String
     public let summary: String?
     public let startTs: String?
@@ -81,7 +81,7 @@ public struct WeekActivityDTO: Decodable, Sendable {
     }
 }
 
-public struct ClassDTO: Decodable, Sendable {
+public struct ClassDTO: Codable, Sendable {
     public let uuid: String
     public let name: String?
 
@@ -96,7 +96,7 @@ public struct ClassDTO: Decodable, Sendable {
     }
 }
 
-public struct ClassesResponseDTO: Decodable, Sendable {
+public struct ClassesResponseDTO: Codable, Sendable {
     public let classes: [ClassDTO]?
     public let classesByDate: [String: [ClassDTO]]?
 }

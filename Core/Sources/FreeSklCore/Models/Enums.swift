@@ -1,6 +1,6 @@
 import Foundation
 
-public enum MarkKind: String, Sendable, Decodable {
+public enum MarkKind: String, Sendable, Codable {
     case single = "SINGLE"
     case double = "DOUBLE"
     case absent = "ABSENT"

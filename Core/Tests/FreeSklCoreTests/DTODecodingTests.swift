@@ -17,3 +17,22 @@ import Testing
     let days = try makeDecoder().decode([DiaryDayDTO].self, from: json)
     #expect(days[0].slots[0].homework == nil)
 }
+
+@Test func diaryDayDTOIsCacheCompatible() throws {
+    let url = Bundle.module.url(forResource: "lessons", withExtension: "json")!
+    let original = try makeDecoder().decode([DiaryDayDTO].self, from: Data(contentsOf: url))[0]
+
+    let encoded = try JSONEncoder().encode(original)
+    let restored = try makeDecoder().decode(DiaryDayDTO.self, from: encoded)
+
+    #expect(restored.slots.count == original.slots.count)
+    #expect(restored.slots[0].lessonMark?.mark == original.slots[0].lessonMark?.mark)
+    #expect(restored.slots[0].lessonMark?.kind == original.slots[0].lessonMark?.kind)
+    #expect(restored.slots[0].homework == original.slots[0].homework)
+}
+
+@Test func unknownMarkKindRoundTrips() throws {
+    let encoded = try JSONEncoder().encode(MarkKind.unknown)
+    let decoded = try makeDecoder().decode(MarkKind.self, from: encoded)
+    #expect(decoded == .unknown)
+}
