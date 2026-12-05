@@ -197,6 +197,7 @@ final class AppModel {
         currentWeekUUID = weekUUID
         let days = await fetchDays(weekUUID: weekUUID)
         if isLoggedOut { return }
+        guard weekUUID == currentWeekUUID else { return }
         weekDays = days ?? []
     }
 
