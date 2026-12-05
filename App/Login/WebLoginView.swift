@@ -45,11 +45,12 @@ struct WebLoginView: UIViewRepresentable {
 
                 self.didSucceed = true
 
-                webView.configuration.websiteDataStore.httpCookieStore.getAllCookies { cookies in
+                webView.configuration.websiteDataStore.httpCookieStore.getAllCookies { [self] cookies in
                     cookies.forEach { HTTPCookieStorage.shared.setCookie($0) }
+                    Task { @MainActor in
+                        self.onSuccess(session)
+                    }
                 }
-
-                self.onSuccess(session)
             }
         }
 
