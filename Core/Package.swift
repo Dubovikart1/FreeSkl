@@ -7,6 +7,10 @@ let package = Package(
     products: [.library(name: "FreeSklCore", targets: ["FreeSklCore"])],
     targets: [
         .target(name: "FreeSklCore"),
-        .testTarget(name: "FreeSklCoreTests", dependencies: ["FreeSklCore"]),
+        .testTarget(
+            name: "FreeSklCoreTests",
+            dependencies: ["FreeSklCore"],
+            resources: [.process("Fixtures")]
+        ),
     ]
 )
