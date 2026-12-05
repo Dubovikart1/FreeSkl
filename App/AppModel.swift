@@ -167,12 +167,14 @@ final class AppModel {
             phase = .failed("Не удалось сохранить сессию. Попробуйте войти ещё раз.")
             return
         }
+        clearCache()
         session = newSession
         Task { await bootstrap() }
     }
 
     func logout() {
         try? tokenStore.clear()
+        clearCache()
         clearData()
         phase = .loggedOut
     }
@@ -371,6 +373,7 @@ final class AppModel {
 
     private func invalidateSession() {
         try? tokenStore.clear()
+        clearCache()
         clearData()
         phase = .loggedOut
     }
@@ -501,6 +504,16 @@ final class AppModel {
     }
 
     // MARK: - State reset
+
+    /// Removes all cached payloads. Called on explicit logout, on an
+    /// unrecoverable 401, and before bootstrapping a fresh login so another
+    /// account's cached data can never be reused. Relaunching with a valid
+    /// Keychain session (`bootstrap()` without `login`) keeps the cache.
+    private func clearCache() {
+        let directory = cache.directory
+        guard FileManager.default.fileExists(atPath: directory.path) else { return }
+        try? FileManager.default.removeItem(at: directory)
+    }
 
     private var isLoggedOut: Bool {
         if case .loggedOut = phase { return true }
