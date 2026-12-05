@@ -74,12 +74,12 @@ struct WebLoginView: UIViewRepresentable {
         }
 
         nonisolated func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-            guard message.name == sessionMessageName,
-                  let raw = message.body as? String else {
-                return
-            }
-            Task { @MainActor [weak self] in
-                self?.handleSessionJSON(raw)
+            MainActor.assumeIsolated {
+                guard message.name == sessionMessageName,
+                      let raw = message.body as? String else {
+                    return
+                }
+                handleSessionJSON(raw)
             }
         }
 
