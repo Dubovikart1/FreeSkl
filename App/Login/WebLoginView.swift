@@ -3,6 +3,8 @@ import SwiftUI
 import WebKit
 import FreeSklCore
 
+private let sessionMessageName = "freesklSession"
+
 struct WebLoginView: UIViewRepresentable {
     let onSuccess: (AuthSession) -> Void
 
@@ -14,17 +16,46 @@ struct WebLoginView: UIViewRepresentable {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
 
+        let contentController = WKUserContentController()
+        contentController.add(context.coordinator, name: sessionMessageName)
+        let watcherSource = """
+        (function() {
+            if (window.__freesklSessionWatcher) { return; }
+            window.__freesklSessionWatcher = setInterval(function() {
+                try {
+                    var raw = window.localStorage.getItem('e-school-auth-diary');
+                    if (raw && raw !== 'null') {
+                        window.webkit.messageHandlers.\(sessionMessageName).postMessage(raw);
+                    }
+                } catch (error) {}
+            }, 500);
+        })();
+        """
+        contentController.addUserScript(
+            WKUserScript(source: watcherSource, injectionTime: .atDocumentStart, forMainFrameOnly: true)
+        )
+        configuration.userContentController = contentController
+
         let webView = WKWebView(frame: .zero, configuration: configuration)
         webView.navigationDelegate = context.coordinator
+        context.coordinator.webView = webView
         webView.load(URLRequest(url: URL(string: "https://diary.e-schools.by/")!))
         return webView
     }
 
     func updateUIView(_ webView: WKWebView, context: Context) {}
 
+    static func dismantleUIView(_ webView: WKWebView, coordinator: Coordinator) {
+        webView.configuration.userContentController.removeScriptMessageHandler(forName: sessionMessageName)
+        webView.stopLoading()
+        webView.navigationDelegate = nil
+        coordinator.webView = nil
+    }
+
     @MainActor
-    final class Coordinator: NSObject, WKNavigationDelegate {
+    final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
         private let onSuccess: (AuthSession) -> Void
+        weak var webView: WKWebView?
         private var didSucceed = false
 
         init(onSuccess: @escaping (AuthSession) -> Void) {
@@ -34,30 +65,57 @@ struct WebLoginView: UIViewRepresentable {
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation?) {
             guard !didSucceed else { return }
 
-            webView.evaluateJavaScript("window.localStorage.getItem('e-school-auth-diary')") { [weak self, weak webView] result, _ in
-                guard let self, let webView, !self.didSucceed else { return }
-                guard let json = result as? String,
-                      json != "null",
-                      let data = json.data(using: .utf8),
-                      let session = Self.parseSession(from: data) else {
-                    return
-                }
-
-                self.didSucceed = true
-
-                let activeChildId = Self.activeChildProfileId(from: data)
-                UserDefaults.standard.removeObject(forKey: ActiveChildStorage.defaultsKey)
-                if let activeChildId {
-                    UserDefaults.standard.set(activeChildId, forKey: ActiveChildStorage.defaultsKey)
-                }
-
-                webView.configuration.websiteDataStore.httpCookieStore.getAllCookies { [self] cookies in
-                    cookies.forEach { HTTPCookieStorage.shared.setCookie($0) }
-                    Task { @MainActor in
-                        self.onSuccess(session)
-                    }
+            webView.evaluateJavaScript("window.localStorage.getItem('e-school-auth-diary')") { [weak self] result, _ in
+                guard let raw = result as? String, raw != "null" else { return }
+                Task { @MainActor [weak self] in
+                    self?.handleSessionJSON(raw)
                 }
             }
+        }
+
+        nonisolated func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+            guard message.name == sessionMessageName,
+                  let raw = message.body as? String else {
+                return
+            }
+            Task { @MainActor [weak self] in
+                self?.handleSessionJSON(raw)
+            }
+        }
+
+        private func handleSessionJSON(_ raw: String) {
+            guard !didSucceed,
+                  let data = raw.data(using: .utf8),
+                  let session = Self.parseSession(from: data) else {
+                return
+            }
+
+            didSucceed = true
+            stopWatcher()
+
+            let activeChildId = Self.activeChildProfileId(from: data)
+            UserDefaults.standard.removeObject(forKey: ActiveChildStorage.defaultsKey)
+            if let activeChildId {
+                UserDefaults.standard.set(activeChildId, forKey: ActiveChildStorage.defaultsKey)
+            }
+
+            guard let webView else {
+                onSuccess(session)
+                return
+            }
+
+            webView.configuration.websiteDataStore.httpCookieStore.getAllCookies { [weak self] cookies in
+                cookies.forEach { HTTPCookieStorage.shared.setCookie($0) }
+                Task { @MainActor [weak self] in
+                    self?.onSuccess(session)
+                }
+            }
+        }
+
+        private func stopWatcher() {
+            webView?.evaluateJavaScript(
+                "if (window.__freesklSessionWatcher) { clearInterval(window.__freesklSessionWatcher); window.__freesklSessionWatcher = null; }"
+            )
         }
 
         private static func parseSession(from data: Data) -> AuthSession? {
