@@ -61,7 +61,7 @@ private func dated(_ day: Int, _ raw: String, _ kind: MarkKind = .single) -> Dat
     #expect(summary.analytics.totalMarkCount == 3)
 }
 
-@Test func subjectSummarySeparatesQuarterGradesAndYearGrade() {
+@Test func subjectSummarySeparatesQuarterGradesYearAndExam() {
     let final: [Period: Int] = [
         .firstQuarter: 8,
         .secondQuarter: 7,
@@ -77,6 +77,7 @@ private func dated(_ day: Int, _ raw: String, _ kind: MarkKind = .single) -> Dat
         target: 7
     )
     #expect(summary.yearGrade == 8)
+    #expect(summary.examGrade == 6)
     #expect(summary.quarterGrades == [
         .firstQuarter: 8,
         .secondQuarter: 7,

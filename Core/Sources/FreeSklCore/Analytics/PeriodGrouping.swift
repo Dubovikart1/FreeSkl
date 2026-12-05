@@ -26,11 +26,18 @@ public struct SubjectSummary: Equatable, Sendable {
     public let analytics: SubjectAnalytics
     public let quarterGrades: [Period: Int]
     public let yearGrade: Int?
+    public let examGrade: Int?
 
-    public init(analytics: SubjectAnalytics, quarterGrades: [Period: Int], yearGrade: Int?) {
+    public init(
+        analytics: SubjectAnalytics,
+        quarterGrades: [Period: Int],
+        yearGrade: Int?,
+        examGrade: Int?
+    ) {
         self.analytics = analytics
         self.quarterGrades = quarterGrades
         self.yearGrade = yearGrade
+        self.examGrade = examGrade
     }
 }
 
@@ -67,7 +74,8 @@ public enum PeriodGrouping {
         return SubjectSummary(
             analytics: analytics,
             quarterGrades: quarterGrades,
-            yearGrade: final[.year]
+            yearGrade: final[.year],
+            examGrade: final[.exam]
         )
     }
 
