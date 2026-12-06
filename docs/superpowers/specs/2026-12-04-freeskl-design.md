@@ -35,7 +35,7 @@
 - Редактирование данных, выставление оценок, подпись дневника.
 - Push‑уведомления, виджеты, Dynamic Island, Apple Watch.
 - Публикация в App Store, аккаунты, серверы, синхронизация между устройствами.
-- Android, iPad‑специфичные раскладки.
+- Android, отдельные iPad‑раскладки (универсальный layout для iPhone/iPad поддерживается).
 
 Анти‑цели (даже если «технически работает» — это провал):
 - Собственный сервер, прокси или хранение чужих паролей.
@@ -50,6 +50,9 @@
 
 Аутентификация:
 - Токен передаётся в заголовке как есть: `Authorization: <token>` (без `Bearer`).
+- Все запросы к API должны явно отправлять `User-Agent: FreeSkl/1.0`: сервер
+  отвечает `502` на клиентские UA, содержащие `CFNetwork`, `curl` или `okhttp`
+  (в частности, на дефолтный UA `URLSession`). Браузерный UA тоже принимается.
 - Родитель: `POST /api/v1/auth/login/parent` `{login, password}` → `{auth_token, refresh_token}`.
 - Ученик/работник: OAuth2 Authorization Code + PKCE с обменом кода на стороне
   сервера и обязательной HttpOnly‑кукой `cvrf_id`. Напрямую из Swift
@@ -58,17 +61,28 @@
   → `{auth_token, refresh_token}`. Обновлять примерно раз в 55 минут.
 - Веб‑приложение хранит сессию в `localStorage["e-school-auth-diary"]`:
   `{ school, person, authToken, refreshToken, issuedAt, activeChild, children, ... }`.
-- `GET /api/v1/admin/auth/me` → `school_id`, `person` (роли STUDENT/PARENT,
-  `profile_id`, `students_for_parent`, `class_uuid`).
+  Поле `issuedAt` добавляется клиентом (`Date.now()`), а не приходит с сервера;
+  `person` — это ответ `/admin/auth/me`, обёрнутый в объект с `activeChild`/`children`.
+- `GET /api/v1/admin/auth/me` возвращает **плоский** профиль:
+  `school_id`, `profile_id`, `person_kind` (STUDENT/PARENT), `roles`,
+  `students_for_parent`, `full_name`, `class_uuid`; идентификаторы могут быть
+  числовыми. Для совместимости клиент также принимает legacy‑вложенный
+  `person` с `profile_id`/`role`/`students_for_parent`.
 
 Данные (все пути с префиксом `/api/v1`, заголовок `Authorization`):
 - `GET /education/diary/school_year`
-- `GET /education/diary/time_activities` — четверти/каникулы
-- `GET /education/diary/time_activities/week_activities` — недели
+- `GET /education/diary/time_activities` — четверти/каникулы; `start_date`/`end_date`
+  приходят Unix‑временем в миллисекундах.
+- `GET /education/diary/time_activities/week_activities` — недели; `start_ts`/`end_ts`
+  также Unix‑время в миллисекундах.
 - `POST /education/diary/schools/{school}/students/{student}/classes` `{from,to}` —
-  класс на дату; `classes_by_date`
+  границы запроса в `dd.MM.yyyy` (обычно начало/конец недели); ответ
+  `classes` и `classes_by_date` с ключами `yyyy-MM-dd`. Запрашивать нужно весь
+  диапазон недели, а не только сегодняшний день.
 - `GET /education/diary/schools/{school}/classes/{class}/students/{student}/lessons?week_activity_uuid=` —
-  уроки: оценки, ДЗ, тема, пропуски
+  массив дней (`day_of_week`, `date`, `slots`); `date` — Unix‑время в миллисекундах
+  (клиент также принимает ISO/строку). В слоте использовать `section_title`
+  (предмет), `topic`, `start_time`/`end_time`, `lesson_mark`, `message`.
 - `GET /education/diary/schools/{school}/classes/{class}/students/{student}/educational_subjects` — предметы
 - `GET /education/diary/schools/{school}/classes/{class}/students/{student}/final/whole` —
   четвертные/годовые, поведение, подписи (`marks[subject][PERIOD]`)
@@ -132,7 +146,8 @@ SDK, проверка на iPhone 16. Минимальная версия iOS в
    через `evaluateJavaScript`, извлекает `authToken`, `refreshToken`, `issuedAt`,
    `person`, `activeChild`, `school`.
 4. Токены пишутся в Keychain; webview закрывается.
-5. Все дальнейшие запросы — нативные, с заголовком `Authorization: <authToken>`.
+5. Все дальнейшие запросы — нативные, с заголовками `Authorization: <authToken>`
+   и `User-Agent: FreeSkl/1.0`.
 6. На случай, если каким-то эндпоинтам всё же нужны куки сессии (например `cvrf_id`),
    слой авторизации **зеркалит cookie store из WKWebView в URLSession** и отправляет
    их вместе с токеном. Так работают оба варианта, и это не требует уточнения заранее.
@@ -147,15 +162,14 @@ SDK, проверка на iPhone 16. Минимальная версия iOS в
 обновлении подтягиваются текущая неделя, соседние недели, список предметов и итоги
 текущей четверти; остальные недели — по мере просмотра. Кэш чистится по неделям
 (старое вытесняется). Ранее загруженные данные остаются доступными, даже если токен
-истёк и сети нет; при возврате в сеть — тихое обновление.
+истёк и сети нет; при возврате приложения в активное состояние — тихое обновление, вручную — pull-to-refresh.
 
 ## 6. Функциональность и экраны
 
 - **Вход**: выбор подсказки роли (ученик/родитель) + webview. Если аккаунт родителя
   с несколькими детьми — выбор ребёнка после входа.
-- **Дневник (главный)**: выбранная неделя; по дням — уроки, оценки, ДЗ, пропуски;
-  переход по неделям; быстрый обзор «сегодня».
-- **Расписание**: недельная сетка + звонки; подсветка текущего/следующего урока.
+- **Дневник (главный)**: выбранная неделя; по дням — уроки, время, кабинет,
+  преподаватель, тема, оценки, ДЗ, пропуски; переход по неделям; отметка «Сегодня».
 - **Оценки/Аналитика**: список предметов; по предмету — все отметки за четверть,
   средний балл, количество отметок, четвертные/годовые, симулятор «до повышения».
 - **Настройки**: тема (тёмная/светлая/системная; по умолчанию тёмная), акцентный

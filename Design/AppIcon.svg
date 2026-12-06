@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#082F24"/>
+      <stop offset="0.52" stop-color="#116A4E"/>
+      <stop offset="1" stop-color="#2BB673"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.18" cy="0.12" r="0.82">
+      <stop offset="0" stop-color="#8BF0BE" stop-opacity="0.34"/>
+      <stop offset="0.55" stop-color="#8BF0BE" stop-opacity="0.08"/>
+      <stop offset="1" stop-color="#8BF0BE" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#E8F7EF"/>
+    </linearGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="170%">
+      <feDropShadow dx="0" dy="28" stdDeviation="30" flood-color="#031F16" flood-opacity="0.45"/>
+    </filter>
+    <mask id="f-cutout">
+      <rect width="1024" height="1024" fill="#FFFFFF"/>
+      <path fill="#000000" d="M392 320H648C666 320 680 334 680 352V420C680 438 666 452 648 452H512V496H612C630 496 644 510 644 528V584C644 602 630 616 612 616H512V700C512 718 498 732 480 732H392C374 732 360 718 360 700V352C360 334 374 320 392 320Z"/>
+    </mask>
+  </defs>
+
+  <rect width="1024" height="1024" fill="url(#background)"/>
+  <rect width="1024" height="1024" fill="url(#glow)"/>
+  <rect x="26" y="26" width="972" height="972" rx="228" fill="none" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="4"/>
+
+  <g filter="url(#shadow)">
+    <path fill="url(#paper)" mask="url(#f-cutout)" d="M354 188H670C716 188 742 214 742 260V880L512 792L282 880V260C282 214 308 188 354 188Z"/>
+  </g>
+
+  <path fill="none" stroke="#062A1E" stroke-opacity="0.12" stroke-width="5" stroke-linejoin="round" d="M392 320H648C666 320 680 334 680 352V420C680 438 666 452 648 452H512V496H612C630 496 644 510 644 528V584C644 602 630 616 612 616H512V700C512 718 498 732 480 732H392C374 732 360 718 360 700V352C360 334 374 320 392 320Z"/>
+</svg>
