@@ -1,6 +1,6 @@
 # FreeSkl
 
-FreeSkl — неофициальный клиент дневника [e-schools.by](https://e-schools.by) для iPhone. Вход через обычную веб-форму школы, токены хранятся в Keychain, без телеметрии и сторонних сервисов.
+FreeSkl — неофициальный клиент дневника [e-schools.by](https://e-schools.by) для iPhone и iPad. Вход через обычную веб-форму школы, токены хранятся в Keychain, без телеметрии и сторонних сервисов.
 
 > **FreeSkl — неофициальный клиент, не связан с ГАИЦ/Минобразования.**
 
@@ -18,11 +18,14 @@ FreeSkl — неофициальный клиент дневника [e-schools.
 - Вложения и ссылки в домашнем задании не открываются — показывается только текст ДЗ.
 - Нет времени звонков между уроками.
 - Если четверть не удалось определить, окно аналитики сужается до одной текущей недели.
-- Живые API-фикстуры и проверка на реальном устройстве ещё не выполнены.
+- На iPad используется универсальная раскладка, без отдельного split-view интерфейса.
+- Живые API-фикстуры и проверка на реальном iPhone/iPad ещё не завершены.
 
 ## Требования
 
-- iPhone с **iOS 18.0** или новее.
+- iPhone XR или новее с **iOS 18.0** и выше.
+- iPad с **iPadOS 18.0** и выше: iPad 7-го поколения и новее, iPad mini 5, iPad Air 3, iPad Pro 2018 и новее.
+- Универсальное приложение: один `.ipa` для iPhone и iPad; на iPad поддерживаются все ориентации.
 - **Бесплатный Apple ID** для подписи приложения — сборка из CI не подписана.
 - Компьютер (Linux/Windows/macOS) только для первичной установки SideStore. Mac для сборки не нужен.
 
@@ -33,13 +36,17 @@ FreeSkl — неофициальный клиент дневника [e-schools.
 - **core-tests** — `swift test` для пакета `FreeSklCore` на Ubuntu.
 - **build-ipa** — неподписанная сборка (`xcodebuild`, `CODE_SIGNING_ALLOWED=NO`) и упаковка в `FreeSkl.ipa` на macOS.
 
-Скачать `.ipa`: вкладка **Actions** → workflow **iOS** → последний успешный запуск → артефакт **`FreeSkl-ipa`**. Артефакт не подписан и устанавливается через SideStore с вашим Apple ID.
+Скачать `.ipa`: вкладка **Actions** → workflow **iOS** → последний успешный запуск → артефакт **`FreeSkl-ipa`**. Артефакт не подписан. Один и тот же `.ipa` подходит для iPhone и iPad, но установить его можно только после подписи вашим Apple ID через SideStore или iloader.
 
-Подробная инструкция для Linux: **[docs/install-sidestore.md](docs/install-sidestore.md)** — pairing-файл (`jitterbugpair`/AltServer-Linux), SideStore, подпись бесплатным Apple ID, установка и переподпись каждые 7 дней.
+Подробная инструкция: **[docs/install-sidestore.md](docs/install-sidestore.md)** — pairing-файл (`jitterbugpair`/AltServer-Linux), SideStore, подпись бесплатным Apple ID, установка и переподпись каждые 7 дней.
+
+## Почему нельзя один раз подписать и поставить всем
+
+Apple разрешает запуск только подписанных приложений. Неподписанный `.ipa` из CI — это исходный артефакт; SideStore/iloader подписывают его вашим Apple ID на конкретном устройстве. Чтобы один билд ставился на любые iPhone/iPad без переподписи, нужен **Apple Developer Program**: TestFlight (до 10 000 тестеров) или App Store.
 
 ## Технологии
 
 - Swift 6, SwiftUI, Observation.
 - `FreeSklCore` — SwiftPM-пакет с API-клиентом, моделями, аналитикой, кэшем и темами; Swift Testing.
 - XcodeGen (`project.yml`), GitHub Actions.
-- Bundle ID: `by.freeskl.app`. Минимальная версия iOS: 18.0.
+- Bundle ID: `by.freeskl.app`. Минимальная версия iOS/iPadOS: 18.0. `TARGETED_DEVICE_FAMILY = 1,2`.
