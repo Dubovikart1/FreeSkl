@@ -6,6 +6,14 @@ enum ActiveChildStorage {
     static let defaultsKey = "freeskl.activeChildProfileId"
 }
 
+enum LastLoginStorage {
+    static let defaultsKey = "freeskl.lastLogin"
+}
+
+enum RememberLoginStorage {
+    static let defaultsKey = "freeskl.rememberLogin"
+}
+
 @MainActor
 @Observable
 final class AppModel {
@@ -16,8 +24,18 @@ final class AppModel {
         case failed(String)
     }
 
-    private(set) var phase: Phase = .loggedOut
+    private enum SessionRestoreResult {
+        case started
+        case unauthorized
+        case failed
+    }
+
+    private(set) var phase: Phase = .loading
     private(set) var session: AuthSession?
+    private(set) var lastLogin: String = UserDefaults.standard.string(
+        forKey: LastLoginStorage.defaultsKey
+    ) ?? ""
+    private(set) var loginNotice: String?
     private(set) var schoolId: String?
     private(set) var studentId: String?
     private(set) var activeChild: ChildDTO?
@@ -37,11 +55,13 @@ final class AppModel {
     private(set) var isShowingCachedData = false
 
     private let tokenStore: TokenStore
+    private let credentialStore: CredentialStore
     private let cache: FileCache
     private let now: @Sendable () -> Date
     private var client: ESchoolAPIClient?
     private var timeActivities: [TimeActivityDTO] = []
     private var isRefreshing = false
+    private var isBootstrapping = false
     private var gradesTask: Task<Void, Never>?
     private var gradesGeneration = UUID()
     private var weekLoadToken = UUID()
@@ -102,6 +122,7 @@ final class AppModel {
 
     nonisolated init(
         tokenStore: TokenStore = KeychainTokenStore(),
+        credentialStore: CredentialStore = KeychainCredentialStore(),
         cache: FileCache = FileCache(
             directory: FileManager.default
                 .urls(for: .cachesDirectory, in: .userDomainMask)[0]
@@ -110,6 +131,7 @@ final class AppModel {
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.tokenStore = tokenStore
+        self.credentialStore = credentialStore
         self.cache = cache
         self.now = now
     }
@@ -117,51 +139,179 @@ final class AppModel {
     // MARK: - Session lifecycle
 
     func bootstrap() async {
-        if case .loading = phase { return }
+        guard !isBootstrapping else { return }
+        isBootstrapping = true
+        defer { isBootstrapping = false }
 
         phase = .loading
+        loginNotice = nil
         clearData()
 
-        guard let stored = try? tokenStore.load() else {
-            phase = .loggedOut
+        if let stored = try? tokenStore.load() {
+            switch await restoreSession(stored, allowRefresh: true) {
+            case .started, .failed:
+                return
+            case .unauthorized:
+                // Keep the UI non-interactive while saved credentials are tried.
+                phase = .loading
+            }
+        }
+
+        if await signInWithSavedCredentials() {
             return
         }
-        session = stored
 
+        if case .failed = phase {
+            return
+        }
+        phase = .loggedOut
+    }
+
+    private func restoreSession(
+        _ stored: AuthSession,
+        allowRefresh: Bool
+    ) async -> SessionRestoreResult {
+        session = stored
         let client = makeClient()
         self.client = client
 
-        do {
-            try await client.refreshIfNeeded()
-        } catch {
-            if isUnauthorized(error) {
-                invalidateSession()
-                return
+        if allowRefresh {
+            do {
+                try await client.refreshIfNeeded()
+            } catch {
+                if isUnauthorized(error) {
+                    invalidateSession()
+                    return .unauthorized
+                }
+                // Other refresh failures (e.g. transient badResponse) must not
+                // block bootstrap; proceed with the existing token.
             }
-            // Other refresh failures (e.g. transient badResponse) must not block
-            // bootstrap; proceed with the existing token.
         }
 
         guard let me = await fetch(key: "me", network: { try await client.me() }) else {
-            if isLoggedOut { return }
+            if isLoggedOut { return .unauthorized }
             phase = .failed("Нет связи и нет сохранённых данных.")
-            return
+            return .failed
         }
         apply(me)
 
         guard schoolId != nil, studentId != nil else {
             phase = .failed("Не удалось определить ученика. Войдите снова.")
-            return
+            return .failed
         }
 
         await loadStudentScopedData(keepWeekDaysOnFailure: true)
-        if isLoggedOut { return }
+        if isLoggedOut { return .unauthorized }
 
         phase = .ready
         scheduleGradesLoad()
+        loginNotice = nil
+        return .started
+    }
+
+    private func signInWithSavedCredentials() async -> Bool {
+        guard isRememberLoginEnabled else {
+            clearSavedCredentials()
+            return false
+        }
+
+        guard let credentials = try? credentialStore.load(),
+              !credentials.login.isEmpty,
+              !credentials.password.isEmpty else {
+            return false
+        }
+
+        lastLogin = credentials.login
+        UserDefaults.standard.set(credentials.login, forKey: LastLoginStorage.defaultsKey)
+
+        let client = makeClient()
+        do {
+            let newSession = try await client.loginParent(
+                login: credentials.login,
+                password: credentials.password
+            )
+            self.client = client
+            session = newSession
+
+            switch await restoreSession(newSession, allowRefresh: false) {
+            case .started, .failed:
+                return true
+            case .unauthorized:
+                try? credentialStore.clear()
+                loginNotice = "Не удалось войти автоматически. Войдите снова."
+                return false
+            }
+        } catch {
+            if isBadCredentials(error) || isUnauthorized(error) {
+                try? credentialStore.clear()
+                loginNotice = "Сохранённый пароль больше не подходит. Введите пароль заново."
+            } else {
+                phase = .failed("Не удалось войти автоматически. Проверьте соединение.")
+            }
+            return false
+        }
+    }
+
+    func loginParent(login: String, password: String, remember: Bool) async -> String? {
+        let login = login.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !login.isEmpty else { return "Введите логин." }
+        guard !password.isEmpty else { return "Введите пароль." }
+
+        loginNotice = nil
+
+        let client = makeClient()
+        do {
+            let newSession = try await client.loginParent(login: login, password: password)
+            self.client = client
+            session = newSession
+            lastLogin = login
+
+            if remember {
+                try? credentialStore.save(
+                    ParentCredentials(login: login, password: password)
+                )
+                UserDefaults.standard.set(login, forKey: LastLoginStorage.defaultsKey)
+            } else {
+                clearSavedCredentials()
+            }
+
+            clearCache()
+            await bootstrap()
+            return nil
+        } catch {
+            return loginErrorMessage(for: error)
+        }
+    }
+
+    private func loginErrorMessage(for error: Error) -> String {
+        if let apiError = error as? ESchoolAPIError {
+            switch apiError {
+            case .unauthorized:
+                return "Неверный логин или пароль. Для аккаунта ученика используйте вход через сайт."
+            case .badResponse(let code):
+                if [400, 401, 403, 422].contains(code) {
+                    return "Неверный логин или пароль. Для аккаунта ученика используйте вход через сайт."
+                }
+                if code == 429 {
+                    return "Слишком много попыток. Подождите немного и попробуйте снова."
+                }
+                return "Сервер временно недоступен. Попробуйте ещё раз."
+            case .timedOut:
+                return "Сервер не ответил. Проверьте соединение и попробуйте снова."
+            case .invalidResponse:
+                return "Не удалось войти. Попробуйте ещё раз."
+            }
+        }
+        if error is DecodingError {
+            return "Не удалось войти. Попробуйте ещё раз."
+        }
+        return "Нет связи. Проверьте соединение и попробуйте снова."
     }
 
     func login(_ newSession: AuthSession) {
+        clearSavedCredentials()
+        loginNotice = nil
+
         do {
             try tokenStore.save(newSession)
         } catch {
@@ -170,15 +320,31 @@ final class AppModel {
         }
         clearCache()
         session = newSession
+        phase = .loading
         Task { await bootstrap() }
     }
 
     func logout() {
+        clearSavedCredentials()
+        loginNotice = nil
         try? tokenStore.clear()
         clearCache()
         clearData()
         UserDefaults.standard.removeObject(forKey: ActiveChildStorage.defaultsKey)
         phase = .loggedOut
+    }
+
+    func clearSavedCredentials() {
+        try? credentialStore.clear()
+        lastLogin = ""
+        UserDefaults.standard.removeObject(forKey: LastLoginStorage.defaultsKey)
+    }
+
+    private var isRememberLoginEnabled: Bool {
+        guard UserDefaults.standard.object(forKey: RememberLoginStorage.defaultsKey) != nil else {
+            return true
+        }
+        return UserDefaults.standard.bool(forKey: RememberLoginStorage.defaultsKey)
     }
 
     // MARK: - Data loading
@@ -585,12 +751,22 @@ final class AppModel {
         try? tokenStore.clear()
         clearCache()
         clearData()
+        if loginNotice == nil {
+            loginNotice = "Сессия истекла. Войдите снова."
+        }
         phase = .loggedOut
     }
 
     private func isUnauthorized(_ error: Error) -> Bool {
         guard let apiError = error as? ESchoolAPIError else { return false }
         return apiError == .unauthorized
+    }
+
+    private func isBadCredentials(_ error: Error) -> Bool {
+        guard let apiError = error as? ESchoolAPIError else { return false }
+        if apiError == .unauthorized { return true }
+        guard case .badResponse(let code) = apiError else { return false }
+        return [400, 401, 403, 422].contains(code)
     }
 
     // MARK: - Marks and analytics

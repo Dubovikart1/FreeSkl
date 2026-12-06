@@ -31,11 +31,25 @@ struct RootView: View {
     private var content: some View {
         switch model.phase {
         case .loggedOut:
-            LoginView { session in
-                Task { @MainActor in
-                    model.login(session)
+            LoginView(
+                initialLogin: model.lastLogin,
+                notice: model.loginNotice,
+                onParentLogin: { login, password, remember in
+                    await model.loginParent(
+                        login: login,
+                        password: password,
+                        remember: remember
+                    )
+                },
+                onRememberDisabled: {
+                    model.clearSavedCredentials()
+                },
+                onWebLogin: { session in
+                    Task { @MainActor in
+                        model.login(session)
+                    }
                 }
-            }
+            )
         case .loading:
             ProgressView("Загрузка…")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
