@@ -1,35 +1,53 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
   <defs>
     <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#082F24"/>
-      <stop offset="0.52" stop-color="#116A4E"/>
-      <stop offset="1" stop-color="#2BB673"/>
+      <stop offset="0" stop-color="#05271C"/>
+      <stop offset="0.48" stop-color="#0D5B40"/>
+      <stop offset="1" stop-color="#1FA96F"/>
     </linearGradient>
-    <radialGradient id="glow" cx="0.18" cy="0.12" r="0.82">
-      <stop offset="0" stop-color="#8BF0BE" stop-opacity="0.34"/>
-      <stop offset="0.55" stop-color="#8BF0BE" stop-opacity="0.08"/>
-      <stop offset="1" stop-color="#8BF0BE" stop-opacity="0"/>
+    <radialGradient id="glow" cx="0.16" cy="0.1" r="0.86">
+      <stop offset="0" stop-color="#9AF4C8" stop-opacity="0.22"/>
+      <stop offset="0.52" stop-color="#9AF4C8" stop-opacity="0.05"/>
+      <stop offset="1" stop-color="#9AF4C8" stop-opacity="0"/>
     </radialGradient>
     <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#FFFFFF"/>
-      <stop offset="1" stop-color="#E8F7EF"/>
+      <stop offset="1" stop-color="#E7F8F0"/>
     </linearGradient>
-    <filter id="shadow" x="-30%" y="-30%" width="160%" height="170%">
-      <feDropShadow dx="0" dy="28" stdDeviation="30" flood-color="#031F16" flood-opacity="0.45"/>
+    <linearGradient id="bars" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#63DFA6"/>
+      <stop offset="1" stop-color="#0D7A4B"/>
+    </linearGradient>
+    <filter id="book-shadow" x="-40%" y="-30%" width="180%" height="190%">
+      <feDropShadow dx="0" dy="30" stdDeviation="34" flood-color="#02170F" flood-opacity="0.48"/>
     </filter>
-    <mask id="f-cutout">
-      <rect width="1024" height="1024" fill="#FFFFFF"/>
-      <path fill="#000000" d="M392 320H648C666 320 680 334 680 352V420C680 438 666 452 648 452H512V496H612C630 496 644 510 644 528V584C644 602 630 616 612 616H512V700C512 718 498 732 480 732H392C374 732 360 718 360 700V352C360 334 374 320 392 320Z"/>
-    </mask>
+    <filter id="bars-shadow" x="-80%" y="-40%" width="260%" height="200%">
+      <feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#0A3A2A" flood-opacity="0.16"/>
+    </filter>
   </defs>
 
   <rect width="1024" height="1024" fill="url(#background)"/>
   <rect width="1024" height="1024" fill="url(#glow)"/>
-  <rect x="26" y="26" width="972" height="972" rx="228" fill="none" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="4"/>
+  <rect x="26" y="26" width="972" height="972" rx="228" fill="none" stroke="#FFFFFF" stroke-opacity="0.07" stroke-width="4"/>
 
-  <g filter="url(#shadow)">
-    <path fill="url(#paper)" mask="url(#f-cutout)" d="M354 188H670C716 188 742 214 742 260V880L512 792L282 880V260C282 214 308 188 354 188Z"/>
+  <g filter="url(#book-shadow)">
+    <path fill="url(#paper)" d="M278 300H468Q500 300 506 332V748Q500 780 468 780H278C252 780 230 758 230 732V348C230 322 252 300 278 300Z"/>
+    <path fill="url(#paper)" d="M746 300H556Q524 300 518 332V748Q524 780 556 780H746C772 780 794 758 794 732V348C794 322 772 300 746 300Z"/>
   </g>
 
-  <path fill="none" stroke="#062A1E" stroke-opacity="0.12" stroke-width="5" stroke-linejoin="round" d="M392 320H648C666 320 680 334 680 352V420C680 438 666 452 648 452H512V496H612C630 496 644 510 644 528V584C644 602 630 616 612 616H512V700C512 718 498 732 480 732H392C374 732 360 718 360 700V352C360 334 374 320 392 320Z"/>
+  <path fill="none" stroke="#0A3A2A" stroke-opacity="0.16" stroke-width="9" stroke-linecap="round" d="M512 342V742"/>
+
+  <g stroke="#0B3B2B" stroke-opacity="0.10" stroke-width="12" stroke-linecap="round">
+    <path d="M300 430H430"/>
+    <path d="M300 490H430"/>
+    <path d="M300 550H430"/>
+  </g>
+
+  <g filter="url(#bars-shadow)">
+    <rect x="558" y="600" width="52" height="90" rx="26" fill="url(#bars)"/>
+    <rect x="630" y="545" width="52" height="145" rx="26" fill="url(#bars)"/>
+    <rect x="702" y="480" width="52" height="210" rx="26" fill="url(#bars)"/>
+  </g>
+
+  <path fill="none" stroke="#0B3B2B" stroke-opacity="0.13" stroke-width="8" stroke-linecap="round" d="M548 714H764"/>
 </svg>

@@ -112,6 +112,9 @@ struct SettingsView: View {
                     Text(version)
                         .foregroundStyle(.secondary)
                 }
+                Text("By Artem Dubovik")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
                 Text("FreeSkl — неофициальный клиент, не связан с ГАИЦ/Минобразования")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
